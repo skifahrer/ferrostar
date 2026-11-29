@@ -24,7 +24,7 @@ def reached(paths, part=None):
 
 
 class FerrostarChecksTests(unittest.TestCase):
-    """22: the checks ready_repo.py ran, moved into custom/ and sorted into parts."""
+    """22: what each of ferrostar's checks covers and which part runs it."""
 
     # 22 lint and format run before any tests, and each part's tests wait on them
     def test_lint_comes_first_and_tests_are_the_unit_part(self):
