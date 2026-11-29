@@ -1,6 +1,6 @@
-"""Ferrostar's checks for `tools/ready.py`: clippy and format by part, then each part's tests."""
+"""Ferrostar's checks for tools/ready/: clippy and format by part, then each part's tests."""
 
-from ready import Check
+from core import Check
 
 # a fork of upstream: clippy holds a file to its warnings once the branch touches it
 CLIPPY = """
@@ -23,7 +23,6 @@ ANDROID = ("android/*",)
 WEB = ("web/*",)
 
 CHECKS = [
-    Check("ready's tests", ["python3", "tools/test-ready.py"], covers=("tools/*ready*",)),
     Check("clippy", ["python3", "-c", CLIPPY], covers=("common/*.rs",), needs="cargo", on_paths=True, limit=30 * 60),
     Check("format, Rust", ["sh", "-c", "cd common && cargo fmt --check"], covers=RUST, needs="cargo"),
     Check("SwiftLint", ["swiftlint", "lint", "--quiet", "--strict"], covers=APPLE, needs="swiftlint"),
@@ -46,6 +45,7 @@ CHECKS = [
         ["sh", "-c", "cd common && cargo nextest run --no-fail-fast && cargo test --doc"],
         covers=RUST,
         needs="cargo-nextest",
+        part="unit",
         waits=True,
         limit=30 * 60,
     ),
@@ -54,6 +54,7 @@ CHECKS = [
         ["sh", "-c", "cd android && ./gradlew -q test"],
         covers=ANDROID + RUST,
         needs="java",
+        part="unit",
         waits=True,
         limit=45 * 60,
     ),
@@ -70,8 +71,10 @@ CHECKS = [
         ],
         covers=APPLE + RUST,
         needs="darwin",
+        part="unit",
+        simulator=True,
         waits=True,
         limit=45 * 60,
     ),
-    Check("unit tests, web", ["sh", "-c", "cd web && npm test -- --run"], covers=WEB + RUST, needs="npm", waits=True),
+    Check("unit tests, web", ["sh", "-c", "cd web && npm test -- --run"], covers=WEB + RUST, needs="npm", waits=True, part="unit"),
 ]

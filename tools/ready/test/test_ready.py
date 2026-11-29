@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Tests for ready's shared files, the same in all nine repos as the files they test.
+
+python3 tools/ready/test/test_ready.py
+"""
+
+import hashlib
+import importlib
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+branch = importlib.import_module("branch")
+core = importlib.import_module("core")
+ready = importlib.import_module("ready")
+
+BY = branch.AUTHOR
+GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
+
+
+class JudgingTests(unittest.TestCase):
+    """3199: what the command calls a fault, with nothing run."""
+
+    def test_a_branch_is_kind_and_description(self):
+        self.assertIsNone(branch.branch_fault("bug/buildings-stand-at-zoom-17"))
+        # 3538 a hang fix books on a hang branch
+        self.assertIsNone(branch.branch_fault("hang/tones-off-main"))
+        for wrong in ("master", "main", "", "claude/fix-things", "bug/", "buildings"):
+            with self.subTest(wrong):
+                self.assertIsNotNone(branch.branch_fault(wrong))
+
+    # 3728 a repo whose default branch has another name
+    def test_the_default_branch_by_any_name_is_no_work_branch(self):
+        self.assertIsNotNone(branch.branch_fault("feature/icons", default="feature/icons"))
+
+    def test_a_commit_carries_the_type_and_the_ticket(self):
+        good = [
+            ("fix: 3199 The store opens", BY, ""),
+            ("chore: book ticket", BY, ""),
+            ("Merge remote-tracking branch 'origin/master' into bug/x", BY, ""),
+        ]
+        self.assertEqual(branch.commit_faults(good), [])
+        self.assertEqual(len(branch.commit_faults([("The store opens", BY, "")])), 1)
+        self.assertEqual(len(branch.commit_faults([("fix: the store opens", BY, "")])), 1)
+
+    # 3629 a stacked pull request carries the commits of the one it builds on
+    def test_a_commit_of_another_ticket_passes_as_stacked_work(self):
+        self.assertEqual(branch.commit_faults([("fix: 3100 The store opens", BY, "")]), [])
+
+    # 3629 a merge is git's, whoever ran it; it may still not name Claude
+    def test_a_merge_by_somebody_else_passes_unless_it_names_claude(self):
+        merge = "Merge remote-tracking branch 'origin/master' into feature/x"
+        self.assertEqual(branch.commit_faults([(merge, "Someone <a@b.c>", "")]), [])
+        named = "Co-Authored-By: Claude <noreply@anthropic.com>"
+        self.assertEqual(len(branch.commit_faults([(merge, "Someone <a@b.c>", named)])), 1)
+
+    # 207 a merge pushed with words of its own still passes, known by its parents
+    def test_a_merge_with_any_subject_passes(self):
+        self.assertEqual(branch.commit_faults([("chore: merge a branch in", BY, "", True)]), [])
+        self.assertEqual(len(branch.commit_faults([("chore: merge a branch in", BY, "", False)])), 1)
+
+    # 3829 git revert writes Revert "<subject>", and a pushed one stays
+    def test_a_revert_passes_as_the_commit_it_reverts_would(self):
+        twice = 'Revert "Revert "fix: 3199 The store opens""'
+        for subject in ('Revert "fix: 3199 The store opens"', twice, 'Revert "chore: book ticket"'):
+            with self.subTest(subject):
+                self.assertEqual(branch.commit_faults([(subject, BY, "")]), [])
+        self.assertEqual(len(branch.commit_faults([('Revert "The store opens"', BY, "")])), 1)
+        faults = branch.commit_faults([('Revert "fix: 3199 It opens"', "Someone <a@b.c>", "")])
+        self.assertEqual(len(faults), 1)
+
+    def test_a_commit_by_somebody_else_is_a_fault(self):
+        faults = branch.commit_faults([("fix: 3199 The store opens", "Someone <a@b.c>", "")])
+        self.assertEqual(len(faults), 1)
+
+    def test_a_commit_that_names_claude_is_a_fault(self):
+        for body in (
+            "Co-Authored-By: Claude <noreply@anthropic.com>",
+            "Claude-Session: https://claude.ai/code/session_1",
+            "Generated with [Claude Code](https://claude.com/claude-code)",
+        ):
+            with self.subTest(body):
+                self.assertEqual(len(branch.commit_faults([("fix: 3199 It opens", BY, body)])), 1)
+
+    def test_a_pull_request_has_its_number_its_words_and_its_mention(self):
+        self.assertEqual(branch.pull_request_faults(3199, "3199 The store opens", GOOD_BODY), [])
+        self.assertEqual(len(branch.pull_request_faults(3199, "The store opens", GOOD_BODY)), 1)
+        no_mention = GOOD_BODY.replace("@skifahrer", "")
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", no_mention)), 1)
+        named = GOOD_BODY.replace("@skifahrer", "🤖 Generated with [Claude Code](https://claude.com)\n\n@skifahrer")
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", named)), 1)
+
+    # 3728 the next agent learns from the first line what to run before ready
+    def test_a_description_starts_with_the_checks_to_run_before_ready(self):
+        body = "Opens the store in memory.\n\n@skifahrer"
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", body)), 1)
+
+    # 3728 a `Before ready:` line alone says nothing of the work
+    def test_a_description_says_what_the_pull_request_does(self):
+        body = "Before ready: nothing, docs only.\n\n@skifahrer"
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 The store opens", body)), 1)
+
+    # 3889 a PR says by its label whether it was booked in a cloud session or on a Mac
+    def test_a_pull_request_carries_one_of_cloud_and_mac(self):
+        self.assertEqual(branch.label_faults(["cloud"]), [])
+        self.assertEqual(branch.label_faults([{"name": "mac"}, {"name": "bug"}]), [])
+        self.assertEqual(len(branch.label_faults([])), 1)
+        self.assertEqual(len(branch.label_faults(["cloud", "mac"])), 1)
+
+    # 3891 `local`, as the other repos label a Mac, is `mac`, alone or beside it
+    def test_local_counts_as_mac(self):
+        self.assertEqual(branch.label_faults(["local"]), [])
+        self.assertEqual(branch.label_faults([{"name": "local"}, {"name": "mac"}]), [])
+        self.assertEqual(len(branch.label_faults(["cloud", "local"])), 1)
+
+    # 3889 the missing label is named for where this machine is
+    def test_a_missing_label_names_the_one_for_this_machine(self):
+        self.assertIn("`cloud`", branch.label_faults(None, here="cloud")[0].split(":")[-1])
+        saved = os.environ.get("CLAUDE_CODE_REMOTE")
+        try:
+            os.environ["CLAUDE_CODE_REMOTE"] = "true"
+            self.assertEqual(branch.booked_here(), "cloud")
+            del os.environ["CLAUDE_CODE_REMOTE"]
+            self.assertEqual(branch.booked_here(), "mac")
+        finally:
+            if saved is not None:
+                os.environ["CLAUDE_CODE_REMOTE"] = saved
+
+    # 3745 the footer the GitHub tools add names Claude as well
+    def test_the_github_tools_footer_names_claude(self):
+        footer = "It opens.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_\n\n@skifahrer"
+        self.assertEqual(len(branch.pull_request_faults(3199, "3199 It opens", "Before ready: x\n\n" + footer)), 1)
+        self.assertTrue(branch.NAMES_CLAUDE.search("Generated by [Claude Code]"))
+
+    def test_a_booking_description_is_not_ready(self):
+        self.assertTrue(branch.pull_request_faults(3199, "The store opens", "Before ready: x\n\nBooking."))
+
+    def test_docs_alone_run_no_checks(self):
+        self.assertEqual(core.code_paths(["STANDARDS.md", ".planning/a.md", "src/README.md"]), [])
+        self.assertEqual(core.code_paths(["CLAUDE.md", "tools/lint.sh"]), ["tools/lint.sh"])
+
+
+class CheckTests(unittest.TestCase):
+    """3728 a repo's checks run by what changed, in order, and on the platform they need."""
+
+    def setUp(self):
+        self.ran = []
+        self.saved = core.run, core.PLATFORM, core.git
+        core.PLATFORM = "linux"
+        core.run = lambda command, **_: self.ran.append(command[0]) or self.status.get(command[0], (0, ""))
+        self.status = {}
+
+    def tearDown(self):
+        core.run, core.PLATFORM, core.git = self.saved
+
+    def checks(self, *checks):
+        report = core.Report()
+        core.run_checks(report, ["src/app.py", "tools/build.sh"], list(checks))
+        return report
+
+    # 3728
+    def test_a_check_runs_only_when_a_path_it_covers_changed(self):
+        self.checks(core.Check("lint", ["ruff"], covers=("*.py",)), core.Check("web", ["npm"], covers=("web/*",)))
+        self.assertEqual(self.ran, ["ruff"])
+
+    # 3728 a check another machine runs is left, by name, and the branch is not ready
+    def test_a_check_for_another_platform_is_left_for_it(self):
+        report = self.checks(core.Check("build", ["xcodebuild"], needs="darwin"))
+        self.assertEqual(self.ran, [])
+        self.assertEqual(report.left, ["build"])
+        self.assertEqual(core.verdict(report), 2)
+
+    # 3728 a slow check waits until the cheap ones pass
+    def test_a_waiting_check_starts_only_when_nothing_failed(self):
+        self.status["ruff"] = (1, "E501 line too long")
+        report = self.checks(core.Check("lint", ["ruff"]), core.Check("unit", ["pytest"], waits=True))
+        self.assertEqual(self.ran, ["ruff"])
+        self.assertEqual(report.failed, ["lint", "unit"])
+        self.assertEqual(core.verdict(report), 1)
+
+    # 3728
+    def test_every_check_passing_is_ready(self):
+        report = self.checks(core.Check("lint", ["ruff"]), core.Check("unit", ["pytest"], waits=True))
+        self.assertEqual(self.ran, ["ruff", "pytest"])
+        self.assertEqual(core.verdict(report), 0)
+
+    # 3889 a basic run spares a simulator's check for the full one and is basic ready
+    def test_a_basic_run_spares_the_simulator_s_checks(self):
+        saved, core.BASIC = core.BASIC, True
+        try:
+            report = self.checks(core.Check("lint", ["ruff"]), core.Check("unit", ["xctest"], simulator=True))
+            self.assertEqual(core.verdict(report), 0)
+        finally:
+            core.BASIC = saved
+        self.assertEqual((self.ran, report.spared, report.left), (["ruff"], ["unit"], []))
+
+    # 3889 the full run runs it, and a basic run still waits for a machine that can build
+    def test_only_the_full_run_runs_a_simulator_s_check(self):
+        self.checks(core.Check("unit", ["xctest"], simulator=True))
+        self.assertEqual(self.ran, ["xctest"])
+        saved, core.BASIC = core.BASIC, True
+        try:
+            report = self.checks(core.Check("build", ["xcodebuild"], needs="darwin"))
+            self.assertEqual(core.verdict(report), 2)
+        finally:
+            core.BASIC = saved
+
+    # 3728 a check that `on_paths` is handed only the changed files it covers
+    def test_a_check_on_paths_gets_the_files_it_covers(self):
+        given = []
+        core.run = lambda command, **_: given.append(command) or (0, "")
+        checks = [
+            core.Check("format", ["ruff", "format", "--check"], covers=("*.py",), on_paths=True),
+            core.Check("shell", ["shellcheck"], covers=("*.zsh",), on_paths=True),
+        ]
+        core.run_checks(core.Report(), ["tools/ready/ready.py", "tools/deleted-on-this-branch.py"], checks)
+        self.assertEqual(given, [["ruff", "format", "--check", "tools/ready/ready.py"]])
+
+    # 3728 a check that needs a program this machine lacks is left for one that has it
+    def test_a_check_needing_a_missing_program_is_left(self):
+        report = self.checks(core.Check("format", ["swiftformat"], needs="no-such-program-anywhere"))
+        self.assertEqual((self.ran, report.left), ([], ["format"]))
+        self.assertIsNone(core.missing("python3" if core.shutil.which("python3") else "sh"))
+        self.assertIsNotNone(core.missing("darwin", platform="linux"))
+        self.assertIsNone(core.missing("linux", platform="linux"))
+
+    # 3728 a pinned tool runs from its own venv, first on PATH
+    def test_a_pinned_tool_runs_from_its_venv(self):
+        given = []
+        saved = core.tool_path
+        core.tool_path = lambda requirement: (f"/venv/{requirement}", "")
+        core.run = lambda _command, env=None, **_: given.append(env["PATH"].split(os.pathsep)[0]) or (0, "")
+        try:
+            self.checks(core.Check("lint", ["ruff", "check", "."], tool="ruff==0.16.10"))
+        finally:
+            core.tool_path = saved
+        self.assertEqual(given, ["/venv/ruff==0.16.10"])
+
+    # 3728 without gh the pull request is read from the file `--request` names
+    def test_the_pull_request_can_come_from_a_file(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
+            # 3728 the GitHub API's answer says `open`, gh's `OPEN`
+            file.write('{"number": 7, "title": "7 It opens", "body": "", "state": "open", "labels": ["cloud"]}')
+        try:
+            self.assertEqual(branch.pull_request(file.name)["number"], 7)
+            report = core.Report()
+            core.git = lambda *_: ""
+            self.assertEqual(branch.check(report, "master", file.name)["number"], 7)
+            self.assertNotIn("pull request", report.failed)
+        finally:
+            os.unlink(file.name)
+
+
+class TimingTests(unittest.TestCase):
+    """3614 a step says how long it took, stops at its limit, and the tests show as they run."""
+
+    # 3614
+    def test_a_span_reads_in_seconds_minutes_or_hours(self):
+        self.assertEqual([core.took(s) for s in (42, 185, 3720)], ["42s", "3m 05s", "1h 02m"])
+
+    # 3614 instant checks say no time; a step that took some says it
+    def test_each_line_says_the_time_since_the_one_before(self):
+        now = [0.0]
+        report = core.Report(clock=lambda: now[0])
+        self.assertEqual(report.spent(), "")
+        now[0] = 125.0
+        self.assertEqual(report.spent(), " (2m 05s)")
+        self.assertEqual(report.total(), "2m 05s")
+
+    # 3614 a step past its limit is stopped and fails, saying so
+    def test_a_step_past_its_limit_stops_and_fails(self):
+        status, output = core.run(["sleep", "30"], limit=1)
+        self.assertEqual(status, 124)
+        self.assertIn("stopped after 1s", output)
+
+    # 3728 a tool this machine lacks fails its check instead of the script
+    def test_a_missing_tool_fails_its_check(self):
+        status, output = core.run(["no-such-tool-anywhere"])
+        self.assertEqual(status, 127)
+        self.assertIn("not installed", output)
+
+
+class SharedTests(unittest.TestCase):
+    """3728 the shared files are the same in all nine repos."""
+
+    # 3843 every file of tools/ready/ but custom/, read in name order
+    def test_the_shared_files_match_the_hash_claude_md_names(self):
+        digest = hashlib.sha256()
+        for path in shared_files():
+            with open(path, "rb") as file:
+                digest.update(file.read())
+        with open(os.path.join(core.ROOT, "CLAUDE.md")) as file:
+            named = re.search(r"sha256 `([0-9a-f]{64})`", file.read())
+        self.assertIsNotNone(named, "CLAUDE.md names no sha256 of tools/ready/'s shared files")
+        self.assertEqual(
+            named.group(1),
+            digest.hexdigest(),
+            "a shared file in tools/ready/ changed: change all nine repos, then the hash in their CLAUDE.md",
+        )
+
+    # 3843 the shared files are the core, the parts and these tests; a repo's own go in custom/
+    def test_the_shared_files_are_these(self):
+        names = [os.path.relpath(path, HERE) for path in shared_files()]
+        expected = ["branch.py", "build.py", "core.py", "lint.py", "ready.py", "test/test_ready.py", "unit.py"]
+        self.assertEqual(names, expected)
+
+    # 3728 every repo carries its own checks beside the shared ones
+    def test_this_repo_has_its_checks(self):
+        custom = core.load_custom()
+        hooks = [part for part in core.PARTS if callable(getattr(custom, part, None))]
+        if hooks:
+            self.assertEqual(sorted(getattr(custom, "NAMES", {})), sorted(hooks), "NAMES says what each part runs")
+            return
+        names = [check.name for check in custom.CHECKS]
+        self.assertTrue(names)
+        self.assertEqual(sorted(names), sorted(set(names)), "two checks share a name, and so a log")
+        self.assertEqual([c for c in custom.CHECKS if not isinstance(c, core.Check)], [])
+        self.assertEqual([c.name for c in custom.CHECKS if c.part not in core.PARTS], [])
+
+
+def shared_files():
+    found = []
+    for folder, folders, files in os.walk(HERE):
+        folders[:] = sorted(name for name in folders if name not in ("custom", "__pycache__"))
+        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith(".py")]
+    return sorted(found, key=lambda path: os.path.relpath(path, HERE))
+
+
+class PartTests(unittest.TestCase):
+    """3843 each part of the checks runs alone by its flag, and alone it never says Ready."""
+
+    def test_no_flag_is_every_part(self):
+        args = ready.parse([])
+        self.assertTrue(args.whole)
+        self.assertEqual(args.parts, ["lint", "build", "unit"])
+
+    def test_flags_pick_their_parts_in_order(self):
+        args = ready.parse(["--unit", "--lint"])
+        self.assertFalse(args.whole)
+        self.assertEqual(args.parts, ["lint", "unit"])
+        self.assertEqual(ready.parse(["--branch"]).parts, [])
+
+    def test_mark_needs_every_part(self):
+        with self.assertRaises(SystemExit):
+            ready.parse(["--lint", "--mark"])
+
+    def test_a_part_runs_its_own_checks_only(self):
+        ran = []
+
+        class Custom:
+            CHECKS = (core.Check("ruff", ["ruff"]), core.Check("pytest", ["pytest"], part="unit"))
+
+        saved = core.run
+        core.run = lambda command, **_: ran.append(command[0]) or (0, "")
+        try:
+            core.run_part(core.Report(), ["a.py"], Custom, "unit")
+        finally:
+            core.run = saved
+        self.assertEqual(ran, ["pytest"])
+
+    def test_a_repo_function_named_for_the_part_runs_instead(self):
+        called = []
+
+        class Custom:
+            CHECKS = (core.Check("ruff", ["ruff"]),)
+
+            @staticmethod
+            def lint(_report, paths):
+                called.append(paths)
+
+        core.run_part(core.Report(), ["a.py"], Custom, "lint")
+        self.assertEqual(called, [["a.py"]])
+
+    # 3889 basic is every part, so it can mark; with a part flag it is refused
+    def test_basic_is_every_part(self):
+        args = ready.parse(["--basic", "--mark"])
+        self.assertTrue(args.whole and args.basic and args.mark)
+        with self.assertRaises(SystemExit):
+            ready.parse(["--basic", "--lint"])
+
+    def test_some_parts_alone_are_never_ready(self):
+        args = ready.parse(["--lint"])
+        self.assertEqual(ready.part_verdict(core.Report(), args), 0)
+        report = core.Report()
+        report.fail("ruff", [])
+        self.assertEqual(ready.part_verdict(report, args), 1)
+
+    def test_the_listing_names_each_part(self):
+        class Custom:
+            CHECKS = (
+                core.Check("ruff", ["ruff"], covers=("*.py",)),
+                core.Check("npm", ["npm"], covers=("web/*",), part="unit"),
+            )
+
+        lines = ready.listing(["a.py"], Custom)
+        self.assertEqual(lines[0], "lint: ruff")
+        self.assertEqual(lines[2], "unit: nothing these changes reach")
+        self.assertEqual(ready.listing(["tools/ready/core.py"], Custom)[0], "lint: ready's tests, ruff")
+
+
+class MarkTests(unittest.TestCase):
+    """3889 marking makes a draft ready and labels it with the run that passed."""
+
+    def setUp(self):
+        self.asked = []
+        self.failing = set()
+        self.saved = core.run, ready.shutil.which
+        core.run = lambda command, **_: self.asked.append(command[1:3]) or (int(command[2] in self.failing), "")
+        ready.shutil.which = lambda _name: "/usr/bin/gh"
+
+    def tearDown(self):
+        core.run, ready.shutil.which = self.saved
+
+    # 3889
+    def test_a_draft_is_marked_ready_then_labelled(self):
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
+        self.assertEqual(self.asked, [["pr", "ready"], ["pr", "edit"]])
+
+    # 3889 a PR the basic run marked is only labelled `full` by the full one
+    def test_a_ready_pull_request_is_only_labelled(self):
+        self.assertEqual(ready.mark({"number": 7, "isDraft": False}, "full"), 0)
+        self.assertEqual(self.asked, [["pr", "edit"]])
+
+    # 3889 a repo without the label gets it, and the PR is labelled again
+    def test_a_missing_label_is_made_first(self):
+        self.failing = {"edit"}
+        ready.mark({"number": 7, "isDraft": False}, "full")
+        self.assertEqual(self.asked, [["pr", "edit"], ["label", "create"], ["pr", "edit"]])
+
+    # 3889 without gh both are left to do by hand, by name
+    def test_without_gh_it_is_left_by_hand(self):
+        ready.shutil.which = lambda _name: None
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
+        self.assertEqual(self.asked, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
