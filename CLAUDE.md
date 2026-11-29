@@ -8,13 +8,18 @@ mapeditor-fe and maps-core: change all nine together. Each repo's own rules foll
 1. **Book a ticket before any code**: push `<kind>/<description>` (`feature`, `bug`, `hang`,
    `perf`, `plan`, `docs`, `dependency`, `chore`) with an empty `chore: book ticket` commit, and
    open a draft PR titled with a sentence on the work, its description starting `Before ready:`
-   and the checks to run, labelled `cloud` when booked in a cloud session and `local` when booked
-   on a machine. Its number is the ticket; never guess one. Book in each repo it changes.
+   and the checks to run, labelled `cloud` when booked in a cloud session and `mac` (or `local`)
+   when booked on a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
 2. **Code with its tests** and push only the branch (`git push origin HEAD`).
-3. **Run `tools/ready.py`**: it checks the branch, commits and PR words, then runs
-   `tools/ready_repo.py`'s checks on what changed. Fix what it names; when it ends `Ready.`, mark
-   the PR ready (`--mark`) without waiting for CI. Exit 2 names what is left for another machine;
-   without `gh`, pass `--request` the PR's JSON.
+3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's
+   own checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what
+   it names; when it ends `Ready.`, mark the PR ready (`--mark`, labelled `full`) without waiting
+   for CI. `--basic` runs all but what needs a simulator, and in rikimaps builds Debug on from
+   the last build, leaving Release to the full run; ending `Basic ready.`, its `--mark`
+   marks the PR ready too, labelled `basic`, and a later full run adds `full`. Exit 2 names what
+   is left for another machine; without `gh`, pass `--request` the PR's JSON.
+   `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
+   `--list` names the checks the changes reach.
 4. **CI red**: fix it in that PR, or in your next one once it is merged; a failure the PR didn't
    cause gets its own PR off the default branch. Never switch a test or lint off.
 
@@ -38,9 +43,9 @@ Comment only where the code can't say it, and why, never what: under 90 characte
 at most; a docstring is one sentence. No history, examples, commented-out code or decorative
 separators; English. Directives, shebangs and licence headers are exempt.
 
-`tools/ready.py` and `tools/test-ready.py` are the same in all nine repos: change them in all,
-then their sha256 here:
-sha256 `54319e15be9069c8c1141df59a4084e5fe6a8000de50ecf87d7f9cefcf3efa73`.
+Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
+the sha256 of its files here:
+sha256 `b831e3f6783d76e81bd341fb81b6a1232a2cd3e3a899be590203570df696c0b7`.
 
 # Ferrostar
 
