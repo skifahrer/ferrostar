@@ -1,0 +1,67 @@
+# Workflow
+
+The detail behind CLAUDE.md's shared rules, the same in all nine repos (rikimaps, maptiles,
+ferrostar, maplibre-native, mapicons, schemas, traffic-signs, mapeditor-fe, maps-core) and held to
+the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
+
+## Booking
+
+- Branch `<kind>/<description>`, kind one of `feature`, `bug`, `hang`, `perf`, `plan`, `docs`,
+  `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
+- A draft PR titled with a sentence on the work; its description starts `Before ready:` and the
+  checks to run. Its number is the ticket: never guess one. Book in each repo the work changes.
+- Labels: `booked` and the place it was booked, one of:
+  - `cloud` (light blue): a cloud session; the description keeps a `Session:` line with the
+    session's link or id.
+  - `mac` (near white), or `local`, the same: a Mac.
+  - `workflow` (light grey): a GitHub workflow opened it.
+
+## States
+
+A PR carries one state label beside its place. `tools/ready/ready.py --state <state>` swaps it,
+taking the one before off; `--paint` makes and colours every label in a repo. From red to
+yellow-green:
+
+| State | Meaning |
+|---|---|
+| `blocked` | waits on something outside the PR |
+| `bug fixing` | ready or CI found a fault, being fixed |
+| `booked` | booked, coding not started |
+| `investigating` | finding out what is wrong or what to do |
+| `coding` | the change and its tests are being written |
+| `coded` | written, checks not yet run |
+| `testing` | tests running |
+| `benchmarking` | benchmarks running |
+| `ready` | waiting for ready |
+| `ready running` | ready is running |
+| `waiting for mac` | what is left needs a Mac runner |
+
+Marking takes the state off and adds the green `done-basic` or `done-full`.
+
+## Ready
+
+`tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
+in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
+
+- Ends `Ready.`: mark the PR ready with `--mark`, labelled `done-full`, without waiting for CI.
+- `--basic` runs all but what needs a simulator (in rikimaps it builds Debug on from the last
+  build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready
+  too, labelled `done-basic`; a later full run adds `done-full`.
+- Exit 2 names what is left for another machine. Without `gh`, pass `--request` the PR's JSON.
+- A whole run labels the PR `ready running`, then `ready`, `bug fixing` or `waiting for mac` by how
+  it ended.
+- `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
+  `--list` names the checks the changes reach.
+- It warns, without stopping, when a cloud PR lacks its `Session:` line or carries two states.
+
+## Plans
+
+- A plan's code is three letters from its name (a routing update `RTU`), unique across the nine
+  repos: it writes `Code: RTU` under its title, taken only when no plan in any repo has it.
+- Steps are `<code>-<NNN><runner>`, numbered from `001`, runner `C` for a cloud session or `M` for
+  a Mac: `RTU-123C`. A step a cloud session can do, leaving a Mac only to check it, is `C`.
+- Each step says what it must achieve and the way proposed to get there; the plan groups the steps
+  that can run in parallel.
+- A PR may take several steps and names each in its description.
+- Under its title a plan keeps `Status:`, and by each step the PR that did it. The PR merging the
+  last step writes `Status: **done**` with the date; a plan without it is still open.
