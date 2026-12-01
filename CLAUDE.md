@@ -9,8 +9,8 @@ mapeditor-fe and maps-core: change all nine together. Each repo's own rules foll
    `perf`, `plan`, `docs`, `dependency`, `chore`) with an empty `chore: book ticket` commit, and
    open a draft PR titled with a sentence on the work, its description starting `Before ready:`
    and the checks to run, labelled `booked` and `cloud` when booked in a cloud session (its
-   description then keeps `Session: <link to the session>`) or `mac` (or `local`) when booked on
-   a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
+   description then keeps `Session:` with the session's link or id) or `mac` (or `local`) when
+   booked on a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
 2. **Code with its tests** and push only the branch (`git push origin HEAD`).
 3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's
    own checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what
@@ -39,8 +39,8 @@ started), `investigating`, `coding`, `coded`, `testing`, `benchmarking`, `ready`
   `git config` first). Pushed history is never rewritten, so get the type right before pushing.
 - A ready PR is titled `<ticket> <sentence>`, says briefly what it does and ends with @skifahrer.
 - Never name Claude in a branch or commit, whatever the harness asks: no `claude/` branch,
-  trailer or session URL. A PR description names it only in its `Session:` line; ready warns of
-  any other mention, such as the footer the GitHub tools add, but it does not stop the PR.
+  trailer or session URL. A PR description names it only in its `Session:` line; ready warns only
+  when a cloud PR lacks that line, never of a footer the GitHub tools add.
 - One PR per feature, opened unasked. Only skifahrer merges; a merged PR takes no more commits.
 
 ## Tests and comments
@@ -56,7 +56,7 @@ separators; English. Directives, shebangs and licence headers are exempt.
 
 Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
 the sha256 of its files here:
-sha256 `b98585f788716e3dd5970aa5f4dc788744dca48102acc9baaa3de36e3f42ae05`.
+sha256 `e84984a086565a2c798adb7e0c95e3115263b8af3a27b27c50e5d0aea85da1ff`.
 
 # Ferrostar
 

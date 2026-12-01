@@ -19,8 +19,8 @@ NAMES_CLAUDE = re.compile(
 MENTION = "@skifahrer"
 BEFORE_READY = "Before ready:"
 REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
-# 3955 the session a cloud PR was booked in, which its description keeps
-SESSION = re.compile(r"^Session: https://claude\.ai/code/session_\w+$", re.MULTILINE)
+# 3955 the session a cloud PR was booked in, which its description keeps; 3958 its link or its id
+SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", re.MULTILINE)
 WHERE = ("cloud", "mac")
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
@@ -86,13 +86,10 @@ def pull_request_faults(number, title, body):
 
 
 def pull_request_warnings(body, here=None):
-    """What ready names in the description without stopping: Claude, or a cloud PR's session missing."""
-    warnings = []
-    if NAMES_CLAUDE.search(SESSION.sub("", body)):
-        warnings.append("the description names Claude beyond its `Session:` line: take it out")
+    """What ready names in the description without stopping: a cloud PR's session missing."""
     if (here or booked_here()) == "cloud" and not SESSION.search(body):
-        warnings.append("the description keeps no `Session: <link>` line of the cloud session")
-    return warnings
+        return ["the description keeps no `Session:` line with the cloud session's link or id"]
+    return []
 
 
 def booked_here():
