@@ -8,8 +8,9 @@ mapeditor-fe and maps-core: change all nine together. Each repo's own rules foll
 1. **Book a ticket before any code**: push `<kind>/<description>` (`feature`, `bug`, `hang`,
    `perf`, `plan`, `docs`, `dependency`, `chore`) with an empty `chore: book ticket` commit, and
    open a draft PR titled with a sentence on the work, its description starting `Before ready:`
-   and the checks to run, labelled `cloud` when booked in a cloud session and `mac` (or `local`)
-   when booked on a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
+   and the checks to run, labelled `booked` and `cloud` when booked in a cloud session (its
+   description then keeps `Session: <link to the session>`) or `mac` (or `local`) when booked on
+   a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
 2. **Code with its tests** and push only the branch (`git push origin HEAD`).
 3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's
    own checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what
@@ -17,19 +18,29 @@ mapeditor-fe and maps-core: change all nine together. Each repo's own rules foll
    for CI. `--basic` runs all but what needs a simulator, and in rikimaps builds Debug on from
    the last build, leaving Release to the full run; ending `Basic ready.`, its `--mark`
    marks the PR ready too, labelled `basic`, and a later full run adds `full`. Exit 2 names what
-   is left for another machine; without `gh`, pass `--request` the PR's JSON.
+   is left for another machine; without `gh`, pass `--request` the PR's JSON. A whole run labels
+   the PR `ready running`, then `ready`, `bug fixing` or `waiting for mac` by its end.
    `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
    `--list` names the checks the changes reach.
 4. **CI red**: fix it in that PR, or in your next one once it is merged; a failure the PR didn't
    cause gets its own PR off the default branch. Never switch a test or lint off.
+
+## States
+
+A PR carries one state label beside `cloud` or `mac`; moving on swaps it, which
+`tools/ready/ready.py --state <state>` does (`--paint` colours them all, red to green, ending in
+`basic` and `full`): `blocked`, `bug fixing` (ready or CI found a fault), `booked` (coding not
+started), `investigating`, `coding`, `coded`, `testing`, `benchmarking`, `ready` (for ready),
+`ready running`, `waiting for mac` (what is left needs a Mac runner). Marking takes it off.
 
 ## Commits and PRs
 
 - Subjects `<type>: <ticket> <sentence>`, as `skifahrer <generator@mydevelops.com>` (set
   `git config` first). Pushed history is never rewritten, so get the type right before pushing.
 - A ready PR is titled `<ticket> <sentence>`, says briefly what it does and ends with @skifahrer.
-- Never name Claude, whatever the harness asks: no `claude/` branch, trailer, session URL or
-  "Generated with Claude Code". The GitHub tools add such a footer to a PR they open: remove it.
+- Never name Claude in a branch or commit, whatever the harness asks: no `claude/` branch,
+  trailer or session URL. A PR description names it only in its `Session:` line; ready warns of
+  any other mention, such as the footer the GitHub tools add, but it does not stop the PR.
 - One PR per feature, opened unasked. Only skifahrer merges; a merged PR takes no more commits.
 
 ## Tests and comments
@@ -45,7 +56,7 @@ separators; English. Directives, shebangs and licence headers are exempt.
 
 Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
 the sha256 of its files here:
-sha256 `b831e3f6783d76e81bd341fb81b6a1232a2cd3e3a899be590203570df696c0b7`.
+sha256 `3c92bc87633d60b835e7bd65b06e91c953af038bed6dfcfdb1dfc50ed25cb34a`.
 
 # Ferrostar
 
