@@ -118,7 +118,10 @@ def main(argv=None):
     label = "done-basic" if args.basic else "done-full"
     if status == 0 and args.mark and request:
         return mark(request, label)
-    if labelled:
+    # 3976 a marked PR that passes again is still done, so no state is left on it
+    if labelled and status == 0 and states.marked(branch.label_names(labelled.get("labels"))):
+        states.clear(labelled["number"])
+    elif labelled:
         states.move(labelled["number"], states.AFTER_RUN[status])
     if status == 0 and args.whole and not args.mark:
         print(f"Mark it: {core.COMMAND}{' --basic' * args.basic} --mark, which labels it `{label}`")

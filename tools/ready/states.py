@@ -104,6 +104,21 @@ def finish(number, mark):
     return label(number, mark, [name for name in current(number) if name in NAMES])
 
 
+def marked(labels):
+    """Whether ready has marked the pull request done, basic or full."""
+    return any(name in RENAMED for name in labels)
+
+
+def clear(number):
+    """Every state label taken off, for a marked pull request that a passing run left done."""
+    if not shutil.which("gh"):
+        return 0
+    path = f"repos/{{owner}}/{{repo}}/issues/{number}/labels"
+    return max(
+        [0] + [gh("-X", "DELETE", f"{path}/{urllib.parse.quote(name)}")[0] for name in current(number) if name in NAMES]
+    )
+
+
 def state_warnings(labels):
     """A pull request in two states at once says neither; ready names it but does not stop."""
     states = [name for name in labels if name in NAMES]
