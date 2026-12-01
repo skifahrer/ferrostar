@@ -37,8 +37,10 @@ takes it off.
 
 ## Plans
 
-A plan gets a code of three letters from its name (a routing update `RTU`) and numbered steps
-`<code>-<NNN><runner>`, from `001`, runner `C` for a cloud session or `M` for a Mac: `RTU-123C`.
+A plan gets a code of three letters from its name (a routing update `RTU`), unique across the
+nine repos: it writes `Code: RTU` under its title, and a code is taken only when no plan in any of
+them has it yet. Its steps are `<code>-<NNN><runner>`, numbered from `001`, the runner `C` for a
+cloud session or `M` for a Mac: `RTU-123C`.
 A step a cloud session can do, leaving a Mac only to check it, is `C`. Each step says what it must
 achieve and the way proposed to get there; the plan groups the steps that can run in parallel. A
 PR may take several steps and names each in its description. Under its title a plan keeps
