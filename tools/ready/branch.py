@@ -6,6 +6,7 @@ import re
 import shutil
 
 import core
+import states
 
 KINDS = ("feature", "bug", "hang", "perf", "plan", "docs", "dependency", "chore")
 AUTHOR = "skifahrer <generator@mydevelops.com>"
@@ -18,6 +19,8 @@ NAMES_CLAUDE = re.compile(
 MENTION = "@skifahrer"
 BEFORE_READY = "Before ready:"
 REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
+# 3955 the session a cloud PR was booked in, which its description keeps
+SESSION = re.compile(r"^Session: https://claude\.ai/code/session_\w+$", re.MULTILINE)
 WHERE = ("cloud", "mac")
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
@@ -68,15 +71,28 @@ def pull_request_faults(number, title, body):
     if not title.startswith(f"{number} "):
         faults.append(f"the title must be `{number} <sentence>`, it is `{title}`")
     lines = [line.strip() for line in body.splitlines() if line.strip()]
+    # 3955 a footer naming Claude after the mention only warns, so the mention is read before it
+    while lines and (lines[-1] == "---" or NAMES_CLAUDE.search(lines[-1])):
+        lines.pop()
     if not lines or not lines[0].startswith(BEFORE_READY):
         faults.append(f"the description must start `{BEFORE_READY}` and the checks to run")
     if not lines or lines[-1] != MENTION:
         faults.append(f"the description's last line must be {MENTION}")
     if not [line for line in lines if line != MENTION and not line.startswith(BEFORE_READY)]:
         faults.append("the description says nothing of what the pull request does")
-    if NAMES_CLAUDE.search(title + "\n" + body):
-        faults.append("the title or description names Claude")
+    if NAMES_CLAUDE.search(title):
+        faults.append("the title names Claude")
     return faults
+
+
+def pull_request_warnings(body, here=None):
+    """What ready names in the description without stopping: Claude, or a cloud PR's session missing."""
+    warnings = []
+    if NAMES_CLAUDE.search(SESSION.sub("", body)):
+        warnings.append("the description names Claude beyond its `Session:` line: take it out")
+    if (here or booked_here()) == "cloud" and not SESSION.search(body):
+        warnings.append("the description keeps no `Session: <link>` line of the cloud session")
+    return warnings
 
 
 def booked_here():
@@ -128,8 +144,11 @@ def pull_request(given=None):
             return json.load(file)
     if not shutil.which("gh"):
         return "no gh"
-    status, output = core.run(["gh", "pr", "view", "--json", REQUEST_FIELDS])
-    return json.loads(output) if status == 0 else None
+    # 3955 REST, since a cloud session's gh serves no GraphQL and so no `gh pr view`
+    head = core.git("branch", "--show-current")
+    status, output = core.run(["gh", "api", f"repos/{{owner}}/{{repo}}/pulls?state=open&head={{owner}}:{head}"])
+    found = json.loads(output) if status == 0 and output.strip() else []
+    return found[0] if found else None
 
 
 def check(report, base, given=None):
@@ -160,11 +179,13 @@ def check(report, base, given=None):
         report.fail("pull request", ["no open pull request for this branch: book the ticket first"])
         request = None
     else:
+        body = request.get("body") or ""
         report.judge(
             "pull request's words",
-            pull_request_faults(request["number"], request["title"], request["body"])
-            + label_faults(request.get("labels")),
+            pull_request_faults(request["number"], request["title"], body) + label_faults(request.get("labels")),
             f"#{request['number']}",
         )
+        for warning in pull_request_warnings(body) + states.state_warnings(label_names(request.get("labels"))):
+            report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
     return request

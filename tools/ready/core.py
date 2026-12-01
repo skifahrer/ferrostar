@@ -146,6 +146,7 @@ class Report:
         self.failed = []
         self.left = []
         self.spared = []
+        self.warned = []
         self.clock = clock
         self.started = self.last = clock()
 
@@ -168,6 +169,11 @@ class Report:
         """A check this machine cannot run; the branch waits for one that can."""
         self.left.append(what)
         print(f"… {what}: {why}", flush=True)
+
+    def warn(self, what, why):
+        """3955 something to set right that does not stop the branch being ready."""
+        self.warned.append(what)
+        print(f"! {what}: {why}", flush=True)
 
     def spare(self, what):
         """A check a basic run leaves to the full one: neither passed nor waiting on a machine."""
