@@ -17,7 +17,7 @@ nothing. A check this machine cannot run is left, by name, for one that can.
 
 Exit 2: everything this machine can run passed, and what is left is named. Logs are in
 .build/ready/. A whole run labels the pull request `ready running`, then `ready`, `bug fixing` or
-`waiting for mac` by how it ended; `--mark` swaps the state for `done-basic` or `done-full`.
+`waiting for mac` (`waiting for ci` on a Mac) by how it ended; `--mark` swaps the state for `done-basic` or `done-full`.
 """
 
 import argparse
@@ -118,8 +118,11 @@ def main(argv=None):
     label = "done-basic" if args.basic else "done-full"
     if status == 0 and args.mark and request:
         return mark(request, label)
-    if labelled:
-        states.move(labelled["number"], states.AFTER_RUN[status])
+    # 3976 a marked PR that passes again is still done, so no state is left on it
+    if labelled and status == 0 and states.marked(branch.label_names(labelled.get("labels"))):
+        states.clear(labelled["number"])
+    elif labelled:
+        states.move(labelled["number"], states.after_run(status, core.PLATFORM))
     if status == 0 and args.whole and not args.mark:
         print(f"Mark it: {core.COMMAND}{' --basic' * args.basic} --mark, which labels it `{label}`")
     return status

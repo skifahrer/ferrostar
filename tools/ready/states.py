@@ -19,6 +19,7 @@ STATES = (
     ("ready", "waiting for tools/ready/ready.py"),
     ("ready running", "tools/ready/ready.py is running"),
     ("waiting for mac", "what is left needs a Mac runner"),
+    ("waiting for ci", "a Mac ran all it can; CI or another machine runs the rest"),
 )
 MARKS = (
     ("done-basic", "tools/ready/ready.py --basic passed"),
@@ -36,8 +37,15 @@ NAMES = tuple(name for name, _ in STATES)
 LABELS = STATES + MARKS
 EVERY = LABELS + PLACES
 PLACE_COLOURS = {"cloud": "a5d8ff", "mac": "f6f8fa", "local": "f6f8fa", "workflow": "d0d7de"}
-# 3955 where the run ended decides the state it leaves: passed, failed, left for a Mac
 AFTER_RUN = {0: "ready", 1: "bug fixing", 2: "waiting for mac"}
+
+
+def after_run(status, platform):
+    """The state a run leaves: passed, failed, or left for a machine this one is not."""
+    # 3976 a Mac's leftovers (a Swift other than the SDK's) wait for CI, never for a Mac
+    if status == 2 and platform == "darwin":
+        return "waiting for ci"
+    return AFTER_RUN[status]
 
 
 def hls(hue, lightness, saturation):
@@ -104,10 +112,28 @@ def finish(number, mark):
     return label(number, mark, [name for name in current(number) if name in NAMES])
 
 
-def state_warnings(labels):
-    """A pull request in two states at once says neither; ready names it but does not stop."""
+def marked(labels):
+    """Whether ready has marked the pull request done, basic or full."""
+    return any(name in RENAMED for name in labels)
+
+
+def clear(number):
+    """Every state label taken off, for a marked pull request that a passing run left done."""
+    if not shutil.which("gh"):
+        return 0
+    path = f"repos/{{owner}}/{{repo}}/issues/{number}/labels"
+    return max(
+        [0] + [gh("-X", "DELETE", f"{path}/{urllib.parse.quote(name)}")[0] for name in current(number) if name in NAMES]
+    )
+
+
+def state_warnings(labels, place=None):
+    """Two states at once, or a Mac's PR waiting for a Mac; ready names them but does not stop."""
     states = [name for name in labels if name in NAMES]
-    return [f"the PR is in {len(states)} states at once ({', '.join(states)}): keep one"] if len(states) > 1 else []
+    warnings = [f"the PR is in {len(states)} states at once ({', '.join(states)}): keep one"] if len(states) > 1 else []
+    if place == "mac" and "waiting for mac" in states:
+        warnings.append("a PR booked on a Mac waits for no Mac: `waiting for ci`, or run ready there")
+    return warnings
 
 
 def paint_all():

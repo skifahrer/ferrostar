@@ -85,9 +85,9 @@ def pull_request_faults(number, title, body):
     return faults
 
 
-def pull_request_warnings(body, here=None):
+def pull_request_warnings(body, place):
     """What ready names in the description without stopping: a cloud PR's session missing."""
-    if (here or booked_here()) == "cloud" and not SESSION.search(body):
+    if place == "cloud" and not SESSION.search(body):
         return ["the description keeps no `Session:` line with the cloud session's link or id"]
     return []
 
@@ -103,6 +103,12 @@ def booked_here():
 def label_names(labels):
     """Label names from gh's `{"name": …}` objects or the GitHub API's plain strings."""
     return {label["name"] if isinstance(label, dict) else label for label in labels or []}
+
+
+def place_of(labels):
+    """Where the PR says it was booked, by its one place label, or None."""
+    found = {SAME_PLACE.get(name, name) for name in label_names(labels)} & set(WHERE)
+    return found.pop() if len(found) == 1 else None
 
 
 def label_faults(labels, here=None):
@@ -187,7 +193,9 @@ def check(report, base, given=None):
             pull_request_faults(request["number"], request["title"], body) + label_faults(request.get("labels")),
             f"#{request['number']}",
         )
-        for warning in pull_request_warnings(body) + states.state_warnings(label_names(request.get("labels"))):
+        for warning in pull_request_warnings(
+            body, place_of(request.get("labels")) or booked_here()
+        ) + states.state_warnings(label_names(request.get("labels")), place_of(request.get("labels"))):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
     return request
