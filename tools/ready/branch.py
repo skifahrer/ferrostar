@@ -21,7 +21,7 @@ BEFORE_READY = "Before ready:"
 REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
 # 3955 the session a cloud PR was booked in, which its description keeps; 3958 its link or its id
 SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", re.MULTILINE)
-WHERE = ("cloud", "mac")
+WHERE = ("cloud", "mac", "workflow")
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
 
@@ -93,7 +93,10 @@ def pull_request_warnings(body, here=None):
 
 
 def booked_here():
-    """The label a PR booked on this machine carries: a cloud session sets CLAUDE_CODE_REMOTE."""
+    """The label a PR booked on this machine carries: GitHub Actions and a cloud session say so."""
+    # 3968 a workflow may run Claude too, so GITHUB_ACTIONS is asked first
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return "workflow"
     return "cloud" if os.environ.get("CLAUDE_CODE_REMOTE") == "true" else "mac"
 
 
@@ -108,8 +111,10 @@ def label_faults(labels, here=None):
     if len(found) == 1:
         return []
     if found:
-        return ["the PR is labelled both `cloud` and `mac`: keep the one for where it was booked"]
-    return [f"the PR has no `cloud` or `mac` (or `local`) label: one booked here is `{here or booked_here()}`"]
+        return [f"the PR is labelled {' and '.join(sorted(found))}: keep the one for where it was booked"]
+    return [
+        f"the PR has no `cloud`, `mac` (or `local`) or `workflow` label: one booked here is `{here or booked_here()}`"
+    ]
 
 
 def default_branch():

@@ -1,4 +1,4 @@
-"""The state a pull request is in: one label at a time, from one palette that runs red to green."""
+"""The state a pull request is in, one label at a time from red to green, and where it was booked."""
 
 import colorsys
 import shutil
@@ -6,7 +6,7 @@ import urllib.parse
 
 import core
 
-# Worst first: the hue climbs from red to green along this order, the marks last.
+# Worst first: the hue climbs from red towards green along this order; the marks are the greens.
 STATES = (
     ("blocked", "waits on something outside this pull request"),
     ("bug fixing", "ready or CI found a fault, being fixed"),
@@ -21,24 +21,40 @@ STATES = (
     ("waiting for mac", "what is left needs a Mac runner"),
 )
 MARKS = (
-    ("basic", "tools/ready/ready.py --basic passed"),
-    ("full", "tools/ready/ready.py passed"),
+    ("done-basic", "tools/ready/ready.py --basic passed"),
+    ("done-full", "tools/ready/ready.py passed"),
+)
+# 3968 the marks' old names, renamed in place so the PRs they are on keep them
+RENAMED = {"done-basic": "basic", "done-full": "full"}
+PLACES = (
+    ("cloud", "booked in a cloud session"),
+    ("mac", "booked on a Mac"),
+    ("local", "booked on a Mac"),
+    ("workflow", "opened by a GitHub workflow"),
 )
 NAMES = tuple(name for name, _ in STATES)
 LABELS = STATES + MARKS
+EVERY = LABELS + PLACES
+PLACE_COLOURS = {"cloud": "a5d8ff", "mac": "f6f8fa", "local": "f6f8fa", "workflow": "d0d7de"}
 # 3955 where the run ended decides the state it leaves: passed, failed, left for a Mac
 AFTER_RUN = {0: "ready", 1: "bug fixing", 2: "waiting for mac"}
 
 
+def hls(hue, lightness, saturation):
+    return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, lightness, saturation))
+
+
 def colour(name):
-    """The label's hex colour: its place in LABELS from red (hue 0) to green (hue 120)."""
-    names = [label for label, _ in LABELS]
-    hue = 120 * names.index(name) / (len(names) - 1)
-    return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, 0.45, 0.75))
+    """The label's hex colour: a state's place from red (hue 0) to yellow-green, a mark green."""
+    if name in PLACE_COLOURS:
+        return PLACE_COLOURS[name]
+    if name in RENAMED:
+        return hls(120, 0.62, 0.5) if name == "done-basic" else hls(120, 0.38, 0.6)
+    return hls(100 * NAMES.index(name) / (len(NAMES) - 1), 0.45, 0.75)
 
 
 def describe(name):
-    return dict(LABELS)[name]
+    return dict(EVERY)[name]
 
 
 def gh(*arguments):
@@ -51,6 +67,9 @@ def paint(name):
     fields = ["-f", f"color={colour(name)}", "-f", f"description={describe(name)}"]
     path = "repos/{owner}/{repo}/labels"
     if gh("-X", "PATCH", f"{path}/{urllib.parse.quote(name)}", *fields)[0] == 0:
+        return 0
+    old = RENAMED.get(name)
+    if old and gh("-X", "PATCH", f"{path}/{urllib.parse.quote(old)}", "-f", f"new_name={name}", *fields)[0] == 0:
         return 0
     return gh(path, "-f", f"name={name}", *fields)[0]
 
@@ -81,7 +100,7 @@ def move(number, state):
 
 
 def finish(number, mark):
-    """The pull request marked `basic` or `full`, its state label taken off: nothing is left to do."""
+    """The pull request marked `done-basic` or `done-full`, its state label taken off."""
     return label(number, mark, [name for name in current(number) if name in NAMES])
 
 
@@ -92,5 +111,5 @@ def state_warnings(labels):
 
 
 def paint_all():
-    """Every state and mark label in this repo, made or recoloured; 0 when all were."""
-    return max(paint(name) for name, _ in LABELS)
+    """Every state, mark and place label in this repo, made or recoloured; 0 when all were."""
+    return max(paint(name) for name, _ in EVERY)

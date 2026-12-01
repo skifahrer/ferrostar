@@ -7,17 +7,17 @@ custom/checks.py for what the branch changed, part by part: lint, build, unit. D
 nothing. A check this machine cannot run is left, by name, for one that can.
 
     tools/ready/ready.py                    # every part; exit 0: mark it ready, 1: fix, push, run again
-    tools/ready/ready.py --mark             # the same, then `gh pr ready` and the label `full`
-    tools/ready/ready.py --basic --mark     # all but what needs a simulator, and the label `basic`
+    tools/ready/ready.py --mark             # the same, then `gh pr ready` and the label `done-full`
+    tools/ready/ready.py --basic --mark     # all but what needs a simulator, and `done-basic`
     tools/ready/ready.py --lint --unit      # only those parts: never Ready, a quicker look
     tools/ready/ready.py --list             # which checks the branch's changes would run
     tools/ready/ready.py --request pr.json  # without gh: the pull request as `gh pr view --json` gives it
     tools/ready/ready.py --state coding     # the pull request's state label, the one before taken off
-    tools/ready/ready.py --paint            # every state and mark label made in its palette colour
+    tools/ready/ready.py --paint            # every state, mark and place label in its colour
 
 Exit 2: everything this machine can run passed, and what is left is named. Logs are in
 .build/ready/. A whole run labels the pull request `ready running`, then `ready`, `bug fixing` or
-`waiting for mac` by how it ended; `--mark` swaps the state for `basic` or `full`.
+`waiting for mac` by how it ended; `--mark` swaps the state for `done-basic` or `done-full`.
 """
 
 import argparse
@@ -46,7 +46,7 @@ def parse(argv):
     parser.add_argument("--request", help=f"the pull request as `gh pr view --json {branch.REQUEST_FIELDS}` gives it")
     parser.add_argument("--state", choices=states.NAMES, help="label the pull request with this state, and only it")
     parser.add_argument("--pr", type=int, help="with --state, the pull request's number when not this branch's")
-    parser.add_argument("--paint", action="store_true", help="make or recolour every state and mark label")
+    parser.add_argument("--paint", action="store_true", help="make or recolour every state, mark and place label")
     args = parser.parse_args(argv)
     chosen = [part for part in core.PARTS if getattr(args, part)]
     args.whole = not args.branch and not chosen
@@ -115,7 +115,7 @@ def main(argv=None):
             PARTS[part].check(report, paths, custom)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
-    label = "basic" if args.basic else "full"
+    label = "done-basic" if args.basic else "done-full"
     if status == 0 and args.mark and request:
         return mark(request, label)
     if labelled:
@@ -126,7 +126,7 @@ def main(argv=None):
 
 
 def mark(request, label):
-    """A draft marked ready, then labelled with the run that passed, `basic` or `full`, its state off."""
+    """A draft marked ready, then labelled with the run that passed, `done-basic` or `done-full`."""
     number = str(request["number"])
     if not shutil.which("gh"):
         print(f"Mark #{number} ready, label it `{label}` and take its state off by hand: no gh here.")
