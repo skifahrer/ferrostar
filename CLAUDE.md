@@ -8,30 +8,44 @@ mapeditor-fe and maps-core: change all nine together. Each repo's own rules foll
 1. **Book a ticket before any code**: push `<kind>/<description>` (`feature`, `bug`, `hang`,
    `perf`, `plan`, `docs`, `dependency`, `chore`) with an empty `chore: book ticket` commit, and
    open a draft PR titled with a sentence on the work, its description starting `Before ready:`
-   and the checks to run, labelled `booked` and `cloud` when booked in a cloud session (its
-   description then keeps `Session:` with the session's link or id) or `mac` (or `local`) when
-   booked on a Mac. Its number is the ticket; never guess one. Book in each repo it changes.
+   and the checks to run, labelled `booked` and where it was booked: `cloud` (light blue) in a
+   cloud session, its description then keeping `Session:` with the session's link or id; `mac`
+   (or `local`, near white) on a Mac; `workflow` (light grey) when a GitHub workflow opened it.
+   Its number is the ticket; never guess one. Book in each repo it changes.
 2. **Code with its tests** and push only the branch (`git push origin HEAD`).
-3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's
-   own checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what
-   it names; when it ends `Ready.`, mark the PR ready (`--mark`, labelled `full`) without waiting
-   for CI. `--basic` runs all but what needs a simulator, and in rikimaps builds Debug on from
-   the last build, leaving Release to the full run; ending `Basic ready.`, its `--mark`
-   marks the PR ready too, labelled `basic`, and a later full run adds `full`. Exit 2 names what
-   is left for another machine; without `gh`, pass `--request` the PR's JSON. A whole run labels
-   the PR `ready running`, then `ready`, `bug fixing` or `waiting for mac` by its end.
-   `--branch`, `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`;
-   `--list` names the checks the changes reach.
+3. **Run `tools/ready/ready.py`**: it checks the branch, commits and PR words, then the repo's own
+   checks in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it
+   names; when it ends `Ready.`, mark the PR ready (`--mark`, labelled `done-full`) without waiting
+   for CI. `--basic` runs all but what needs a simulator, and in rikimaps builds Debug on from the
+   last build, leaving Release to the full run; ending `Basic ready.`, its `--mark` marks the PR
+   ready too, labelled `done-basic`; a later full run adds `done-full`. Exit 2 names what is left
+   for another machine; without `gh`, pass `--request` the PR's JSON. A whole run labels the PR
+   `ready running`, then `ready`, `bug fixing` or `waiting for mac` by its end. `--branch`,
+   `--lint`, `--build` and `--unit` run one part for a quicker look, never `Ready.`; `--list` names
+   the checks the changes reach.
 4. **CI red**: fix it in that PR, or in your next one once it is merged; a failure the PR didn't
    cause gets its own PR off the default branch. Never switch a test or lint off.
 
 ## States
 
-A PR carries one state label beside `cloud` or `mac`; moving on swaps it, which
-`tools/ready/ready.py --state <state>` does (`--paint` colours them all, red to green, ending in
-`basic` and `full`): `blocked`, `bug fixing` (ready or CI found a fault), `booked` (coding not
-started), `investigating`, `coding`, `coded`, `testing`, `benchmarking`, `ready` (for ready),
-`ready running`, `waiting for mac` (what is left needs a Mac runner). Marking takes it off.
+A PR carries one state label beside its place; moving on swaps it, which `tools/ready/ready.py
+--state <state>` does (`--paint` colours every label, the states red to yellow-green, `done-basic`
+and `done-full` green, the places their own): `blocked`, `bug fixing` (ready or CI found a fault),
+`booked` (coding not started), `investigating`, `coding`, `coded`, `testing`, `benchmarking`,
+`ready` (for ready), `ready running`, `waiting for mac` (what is left needs a Mac runner). Marking
+takes it off.
+
+## Plans
+
+A plan gets a code of three letters from its name (a routing update `RTU`), unique across the
+nine repos: it writes `Code: RTU` under its title, and a code is taken only when no plan in any of
+them has it yet. Its steps are `<code>-<NNN><runner>`, numbered from `001`, the runner `C` for a
+cloud session or `M` for a Mac: `RTU-123C`.
+A step a cloud session can do, leaving a Mac only to check it, is `C`. Each step says what it must
+achieve and the way proposed to get there; the plan groups the steps that can run in parallel. A
+PR may take several steps and names each in its description. Under its title a plan keeps
+`Status:` and, by each step, the PR that did it; the PR merging its last step writes
+`Status: **done**` with the date, so a plan without it is still open.
 
 ## Commits and PRs
 
@@ -56,7 +70,7 @@ separators; English. Directives, shebangs and licence headers are exempt.
 
 Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
 the sha256 of its files here:
-sha256 `e84984a086565a2c798adb7e0c95e3115263b8af3a27b27c50e5d0aea85da1ff`.
+sha256 `a44916be0cb4fced0055ba7350ae46a46a2121d753d1905f2473b269c2184e2e`.
 
 # Ferrostar
 

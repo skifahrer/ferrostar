@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -136,18 +137,20 @@ class JudgingTests(unittest.TestCase):
         self.assertEqual(branch.label_faults([{"name": "local"}, {"name": "mac"}]), [])
         self.assertEqual(len(branch.label_faults(["cloud", "local"])), 1)
 
-    # 3889 the missing label is named for where this machine is
+    # 3968 a PR a workflow opened says so, and is still one place
+    def test_workflow_is_a_place(self):
+        self.assertEqual(branch.label_faults(["workflow"]), [])
+        self.assertEqual(len(branch.label_faults(["workflow", "cloud"])), 1)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(branch.booked_here(), "workflow")
+
+    # 3889 the missing label is named for where this machine is; 3968 whether CI runs it or not
     def test_a_missing_label_names_the_one_for_this_machine(self):
         self.assertIn("`cloud`", branch.label_faults(None, here="cloud")[0].split(":")[-1])
-        saved = os.environ.get("CLAUDE_CODE_REMOTE")
-        try:
-            os.environ["CLAUDE_CODE_REMOTE"] = "true"
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
             self.assertEqual(branch.booked_here(), "cloud")
-            del os.environ["CLAUDE_CODE_REMOTE"]
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": ""}):
             self.assertEqual(branch.booked_here(), "mac")
-        finally:
-            if saved is not None:
-                os.environ["CLAUDE_CODE_REMOTE"] = saved
 
     # 3745 the footer the GitHub tools add names Claude as well; 3958 which no longer warns
     def test_the_github_tools_footer_names_claude(self):
@@ -453,32 +456,27 @@ class MarkTests(unittest.TestCase):
 
     # 3889
     def test_a_draft_is_marked_ready_then_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
-        self.assertEqual((self.asked, self.finished), ([["pr", "ready"]], [("7", "basic")]))
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
+        self.assertEqual((self.asked, self.finished), ([["pr", "ready"]], [("7", "done-basic")]))
 
-    # 3889 a PR the basic run marked is only labelled `full` by the full one
+    # 3889 a PR the basic run marked is only labelled `done-full` by the full one
     def test_a_ready_pull_request_is_only_labelled(self):
-        self.assertEqual(ready.mark({"number": 7, "draft": False}, "full"), 0)
-        self.assertEqual((self.asked, self.finished), ([], [("7", "full")]))
+        self.assertEqual(ready.mark({"number": 7, "draft": False}, "done-full"), 0)
+        self.assertEqual((self.asked, self.finished), ([], [("7", "done-full")]))
 
     # 3955 a cloud session's gh cannot `gh pr ready`, so its proxy's REST marks it
     def test_a_cloud_session_marks_ready_over_rest(self):
         self.failing = {"ready"}
-        saved = os.environ.get("CLAUDE_CODE_REMOTE")
-        os.environ["CLAUDE_CODE_REMOTE"] = "true"
-        try:
-            self.assertEqual(ready.mark({"number": 7, "draft": True}, "basic"), 0)
-        finally:
-            os.environ.pop("CLAUDE_CODE_REMOTE")
-            if saved is not None:
-                os.environ["CLAUDE_CODE_REMOTE"] = saved
+        # 3968 a cloud session, not a workflow, whichever runs the test
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "CLAUDE_CODE_REMOTE": "true"}):
+            self.assertEqual(ready.mark({"number": 7, "draft": True}, "done-basic"), 0)
         self.assertEqual(self.asked, [["pr", "ready"], ["api", "-X"]])
-        self.assertEqual(self.finished, [("7", "basic")])
+        self.assertEqual(self.finished, [("7", "done-basic")])
 
     # 3889 without gh both are left to do by hand, by name
     def test_without_gh_it_is_left_by_hand(self):
         ready.shutil.which = lambda _name: None
-        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "basic"), 0)
+        self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
         self.assertEqual((self.asked, self.finished), ([], []))
 
 
@@ -511,11 +509,38 @@ class StateTests(unittest.TestCase):
             red, green, blue = (int(states.colour(name)[at : at + 2], 16) / 255 for at in (0, 2, 4))
             hues.append(colorsys.rgb_to_hls(red, green, blue)[0] * 360)
         self.assertEqual(states.LABELS[0][0], "blocked")
-        self.assertEqual(states.LABELS[-1][0], "full")
+        self.assertEqual(states.LABELS[-1][0], "done-full")
         self.assertAlmostEqual(hues[0], 0, delta=1)
+        # 3968 what ready passed is green, and the states stop short of it
         self.assertAlmostEqual(hues[-1], 120, delta=1)
+        self.assertAlmostEqual(hues[-2], 120, delta=1)
+        self.assertLess(hues[len(states.NAMES) - 1], 110)
         self.assertEqual(hues, sorted(hues))
         self.assertEqual(len({states.colour(name) for name, _ in states.LABELS}), len(states.LABELS))
+
+    # 3968 where a PR was booked has a colour of its own: cloud light blue, a Mac near white
+    def test_the_places_have_their_colours(self):
+        self.assertEqual(states.colour("cloud"), "a5d8ff")
+        self.assertEqual(states.colour("mac"), states.colour("local"))
+        self.assertEqual(states.colour("workflow"), "d0d7de")
+        self.assertEqual({name for name, _ in states.PLACES}, {"cloud", "mac", "local", "workflow"})
+
+    # 3968 painting renames `basic` and `full`, so the PRs that carry them keep them
+    def test_an_old_mark_is_renamed(self):
+        core.run = lambda command, **_: (
+            self.asked.append(command[2:]) or (int(command[4:5] == ["repos/{owner}/{repo}/labels/done-full"]), "")
+        )
+        self.assertEqual(states.paint("done-full"), 0)
+        renamed = self.asked[-1]
+        self.assertEqual(renamed[:3], ["-X", "PATCH", "repos/{owner}/{repo}/labels/full"])
+        self.assertIn("new_name=done-full", renamed)
+
+    # 3968 painting reaches every state, mark and place
+    def test_painting_reaches_every_label(self):
+        states.paint_all()
+        painted = {asked[2].rsplit("/", 1)[-1] for asked in self.asked}
+        self.assertEqual(len(painted), len(states.EVERY))
+        self.assertIn("workflow", painted)
 
     # 3955 the states the rules name, every one with a label
     def test_every_state_is_named(self):
@@ -527,7 +552,7 @@ class StateTests(unittest.TestCase):
 
     # 3955 moving takes the state before off and leaves cloud, mac and the marks
     def test_a_move_takes_the_state_before_off(self):
-        self.labels = ["cloud", "booked", "investigating", "basic"]
+        self.labels = ["cloud", "booked", "investigating", "done-basic"]
         self.assertEqual(states.move(7, "coding"), 0)
         self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=coding"], self.asked)
         self.assertEqual(self.deleted(), ["booked", "investigating"])
@@ -549,8 +574,8 @@ class StateTests(unittest.TestCase):
 
     # 3955 marking leaves no state on
     def test_finishing_takes_every_state_off(self):
-        self.labels = ["mac", "ready running", "basic"]
-        self.assertEqual(states.finish(7, "full"), 0)
+        self.labels = ["mac", "ready running", "done-basic"]
+        self.assertEqual(states.finish(7, "done-full"), 0)
         self.assertEqual(self.deleted(), ["ready%20running"])
 
     def test_an_unknown_state_is_refused(self):
@@ -612,7 +637,7 @@ class RunStateTests(unittest.TestCase):
 
     def test_marking_leaves_the_mark_instead(self):
         self.assertEqual(ready.main(["--basic", "--mark"]), 0)
-        self.assertEqual(self.moves, [(7, "ready running"), (7, "basic")])
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "done-basic")])
 
     def test_a_part_alone_or_a_request_from_a_file_labels_nothing(self):
         ready.main(["--lint"])
