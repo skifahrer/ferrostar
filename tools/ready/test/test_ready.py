@@ -334,6 +334,7 @@ class SharedTests(unittest.TestCase):
     def test_the_shared_files_are_these(self):
         names = [os.path.relpath(path, HERE) for path in shared_files()]
         expected = [
+            "WORKFLOW.md",
             "branch.py",
             "build.py",
             "core.py",
@@ -363,7 +364,8 @@ def shared_files():
     found = []
     for folder, folders, files in os.walk(HERE):
         folders[:] = sorted(name for name in folders if name not in ("custom", "__pycache__"))
-        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith(".py")]
+        # 3971 the workflow the shared rules lean on is held to the hash with the code
+        found += [os.path.join(folder, name) for name in sorted(files) if name.endswith((".py", ".md"))]
     return sorted(found, key=lambda path: os.path.relpath(path, HERE))
 
 
