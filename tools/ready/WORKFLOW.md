@@ -19,8 +19,8 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 ## States
 
 A PR carries one state label beside its place. `tools/ready/ready.py --state <state>` swaps it,
-taking the one before off; `--paint` makes and colours every label in a repo. From red to
-yellow-green:
+taking the one before off; `--paint` makes and colours every label in a repo. Each has a colour of
+its own, from red through yellow, purple and blue to teal, and only the marks are green:
 
 | State | Meaning |
 |---|---|
