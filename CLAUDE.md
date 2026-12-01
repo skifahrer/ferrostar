@@ -41,7 +41,9 @@ A plan gets a code of three letters from its name (a routing update `RTU`) and n
 `<code>-<NNN><runner>`, from `001`, runner `C` for a cloud session or `M` for a Mac: `RTU-123C`.
 A step a cloud session can do, leaving a Mac only to check it, is `C`. Each step says what it must
 achieve and the way proposed to get there; the plan groups the steps that can run in parallel. A
-PR may take several steps and names each in its description.
+PR may take several steps and names each in its description. Under its title a plan keeps
+`Status:` and, by each step, the PR that did it; the PR merging its last step writes
+`Status: **done**` with the date, so a plan without it is still open.
 
 ## Commits and PRs
 
