@@ -195,7 +195,7 @@ def check(report, base, given=None):
         )
         for warning in pull_request_warnings(
             body, place_of(request.get("labels")) or booked_here()
-        ) + states.state_warnings(label_names(request.get("labels"))):
+        ) + states.state_warnings(label_names(request.get("labels")), place_of(request.get("labels"))):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
     return request

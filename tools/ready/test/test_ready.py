@@ -551,7 +551,7 @@ class StateTests(unittest.TestCase):
     # 3955 the states the rules name, every one with a label
     def test_every_state_is_named(self):
         named = {"booked", "investigating", "coding", "coded", "testing", "benchmarking", "ready", "ready running"}
-        named |= {"bug fixing", "waiting for mac", "blocked"}
+        named |= {"bug fixing", "waiting for mac", "waiting for ci", "blocked"}
         self.assertEqual(set(states.NAMES), named)
         self.assertNotIn("cloud", states.NAMES)
         self.assertNotIn("mac", states.NAMES)
@@ -606,6 +606,9 @@ class StateTests(unittest.TestCase):
     def test_two_states_at_once_are_a_warning(self):
         self.assertEqual(states.state_warnings(["cloud", "coding"]), [])
         self.assertEqual(len(states.state_warnings(["coding", "testing"])), 1)
+        # 3976 a Mac's PR waiting for a Mac is named
+        self.assertEqual(len(states.state_warnings(["mac", "waiting for mac"], "mac")), 1)
+        self.assertEqual(states.state_warnings(["cloud", "waiting for mac"], "cloud"), [])
 
 
 class RunStateTests(unittest.TestCase):
@@ -649,10 +652,18 @@ class RunStateTests(unittest.TestCase):
 
     def test_each_ending_leaves_its_state(self):
         for status, state in ((0, "ready"), (1, "bug fixing"), (2, "waiting for mac")):
-            with self.subTest(state):
+            with self.subTest(state), mock.patch.object(core, "PLATFORM", "linux"):
                 self.moves, self.status = [], status
                 self.assertEqual(ready.main([]), status)
                 self.assertEqual(self.moves, [(7, "ready running"), (7, state)])
+
+    # 3976 a Mac that leaves checks leaves them for CI: a Mac never waits for a Mac
+    def test_a_mac_leaves_what_it_cannot_run_to_ci(self):
+        self.status = 2
+        with mock.patch.object(core, "PLATFORM", "darwin"):
+            ready.main([])
+        self.assertEqual(self.moves, [(7, "ready running"), (7, "waiting for ci")])
+        self.assertEqual(states.after_run(1, "darwin"), "bug fixing")
 
     # 3976 a PR marked done that passes again keeps no state, a failing one says so
     def test_a_marked_pull_request_that_passes_keeps_no_state(self):
