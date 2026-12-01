@@ -6,7 +6,7 @@ import urllib.parse
 
 import core
 
-# Worst first: the hue climbs from red towards green along this order; the marks are the greens.
+# Worst first: the colour moves from red towards green along this order; the marks are the greens.
 STATES = (
     ("blocked", "waits on something outside this pull request"),
     ("bug fixing", "ready or CI found a fault, being fixed"),
@@ -52,13 +52,17 @@ def hls(hue, lightness, saturation):
     return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, lightness, saturation))
 
 
+# 3980 red to yellow, then round the wheel's far side to green, so no state passes for done
+HUES = (0, 22, 38, 52, 290, 268, 248, 228, 210, 192, 182, 172)
+
+
 def colour(name):
-    """The label's hex colour: a state's place from red (hue 0) to yellow-green, a mark green."""
+    """The label's hex colour: a state's place from red towards green, a mark green, a place its own."""
     if name in PLACE_COLOURS:
         return PLACE_COLOURS[name]
     if name in RENAMED:
-        return hls(120, 0.62, 0.5) if name == "done-basic" else hls(120, 0.38, 0.6)
-    return hls(100 * NAMES.index(name) / (len(NAMES) - 1), 0.45, 0.75)
+        return hls(125, 0.6, 0.5) if name == "done-basic" else hls(120, 0.36, 0.6)
+    return hls(HUES[NAMES.index(name)], 0.5, 0.72)
 
 
 def describe(name):
