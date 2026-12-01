@@ -32,6 +32,10 @@ class JudgingTests(unittest.TestCase):
         self.assertIsNone(branch.branch_fault("bug/buildings-stand-at-zoom-17"))
         # 3538 a hang fix books on a hang branch
         self.assertIsNone(branch.branch_fault("hang/tones-off-main"))
+        # 3981 bugfix/ beside bug/, and docs/ and plan/ as before
+        for kind in ("bugfix", "docs", "plan"):
+            with self.subTest(kind):
+                self.assertIsNone(branch.branch_fault(f"{kind}/the-store-opens"))
         for wrong in ("master", "main", "", "claude/fix-things", "bug/", "buildings"):
             with self.subTest(wrong):
                 self.assertIsNotNone(branch.branch_fault(wrong))
