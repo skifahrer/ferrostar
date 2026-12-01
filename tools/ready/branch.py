@@ -71,6 +71,9 @@ def pull_request_faults(number, title, body):
     if not title.startswith(f"{number} "):
         faults.append(f"the title must be `{number} <sentence>`, it is `{title}`")
     lines = [line.strip() for line in body.splitlines() if line.strip()]
+    # 3955 a footer naming Claude after the mention only warns, so the mention is read before it
+    while lines and (lines[-1] == "---" or NAMES_CLAUDE.search(lines[-1])):
+        lines.pop()
     if not lines or not lines[0].startswith(BEFORE_READY):
         faults.append(f"the description must start `{BEFORE_READY}` and the checks to run")
     if not lines or lines[-1] != MENTION:

@@ -56,7 +56,7 @@ separators; English. Directives, shebangs and licence headers are exempt.
 
 Everything in `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then
 the sha256 of its files here:
-sha256 `3c92bc87633d60b835e7bd65b06e91c953af038bed6dfcfdb1dfc50ed25cb34a`.
+sha256 `182857341900dde5370fa3b4520e5d1545135be4d0f09e8e971a1430ea79f161`.
 
 # Ferrostar
 
