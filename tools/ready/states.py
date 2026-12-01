@@ -34,7 +34,7 @@ def colour(name):
     """The label's hex colour: its place in LABELS from red (hue 0) to green (hue 120)."""
     names = [label for label, _ in LABELS]
     hue = 120 * names.index(name) / (len(names) - 1)
-    return "%02x%02x%02x" % tuple(round(part * 255) for part in colorsys.hls_to_rgb(hue / 360, 0.45, 0.75))
+    return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, 0.45, 0.75))
 
 
 def describe(name):

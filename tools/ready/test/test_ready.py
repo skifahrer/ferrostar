@@ -510,7 +510,7 @@ class StateTests(unittest.TestCase):
         self.assertAlmostEqual(hues[0], 0, delta=1)
         self.assertAlmostEqual(hues[-1], 120, delta=1)
         self.assertEqual(hues, sorted(hues))
-        self.assertEqual(len(set(states.colour(name) for name, _ in states.LABELS)), len(states.LABELS))
+        self.assertEqual(len({states.colour(name) for name, _ in states.LABELS}), len(states.LABELS))
 
     # 3955 the states the rules name, every one with a label
     def test_every_state_is_named(self):
