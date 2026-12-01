@@ -6,8 +6,8 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 
 ## Booking
 
-- Branch `<kind>/<description>`, kind one of `feature`, `bug`, `hang`, `perf`, `plan`, `docs`,
-  `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
+- Branch `<kind>/<description>`, kind one of `feature`, `bug` (or `bugfix`), `hang`, `perf`,
+  `plan`, `docs`, `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
 - A draft PR titled with a sentence on the work; its description starts `Before ready:` and the
   checks to run. Its number is the ticket: never guess one. Book in each repo the work changes.
 - Labels: `booked` and the place it was booked, one of:
