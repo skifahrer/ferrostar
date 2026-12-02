@@ -4,7 +4,8 @@
 Everything in tools/ready/ but custom/ is the same in all nine repos (CLAUDE.md, shared rules).
 It checks the branch, its commits and the pull request's words, then the repo's own checks from
 custom/checks.py for what the branch changed, part by part: lint, build, unit. Docs alone run
-nothing. A check this machine cannot run is left, by name, for one that can.
+nothing, and a `workflow/` or `action/` branch only its pipeline's validation (pipeline.py). A check
+this machine cannot run is left, by name, for one that can.
 
     tools/ready/ready.py                    # every part; exit 0: mark it ready, 1: fix, push, run again
     tools/ready/ready.py --mark             # the same, then `gh pr ready` and the label `done-full`
@@ -29,6 +30,7 @@ import branch
 import build
 import core
 import lint
+import pipeline
 import states
 import unit
 
@@ -60,8 +62,11 @@ def parse(argv):
     return args
 
 
-def listing(paths, custom):
+def listing(paths, custom, branch_name=""):
     """Each part's checks and the changed paths that reach them."""
+    if pipeline.is_pipeline(branch_name):
+        reached = [check.name for check in pipeline.CHECKS if core.covered(check, paths)]
+        return [f"pipeline: {', '.join(reached) or 'nothing these changes reach'}"]
     lines = []
     for part in core.PARTS:
         own = ["ready's tests"] if part == "lint" and any(path.startswith("tools/ready/") for path in paths) else []
@@ -98,7 +103,7 @@ def main(argv=None):
     paths = core.code_paths(changed)
     custom = core.load_custom()
     if args.list:
-        print("\n".join(listing(paths, custom)))
+        print("\n".join(listing(paths, custom, core.git("branch", "--show-current"))))
         return 0
 
     request = branch.check(report, base, args.request) if args.whole or args.branch else None
@@ -110,6 +115,8 @@ def main(argv=None):
         report.fail("changes", ["the branch changes nothing yet"])
     elif args.parts and not paths:
         report.passed("docs alone", "no checks to run")
+    elif args.parts and pipeline.is_pipeline(core.git("branch", "--show-current")):
+        pipeline.check(report, paths)
     else:
         for part in args.parts:
             PARTS[part].check(report, paths, custom)

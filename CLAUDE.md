@@ -12,7 +12,8 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 2. **Code with tests**, push only the branch (`git push origin HEAD`) and keep the PR's state label
    current (`tools/ready/ready.py --state <state>`).
 3. **Run `tools/ready/ready.py`** (`--basic` where no simulator runs), fix what it names, and on
-   `Ready.` or `Basic ready.` mark the PR with `--mark` without waiting for CI.
+   `Ready.` or `Basic ready.` mark the PR with `--mark` without waiting for CI. A change to GitHub
+   workflows or actions books `workflow/` or `action/`, which ready checks by validation alone.
 4. **CI red**: fix it in that PR, or in the next once it is merged; a failure the PR did not cause
    gets its own PR off the default branch. Never switch a test or lint off.
 
@@ -38,7 +39,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `00526dc54d278481b778861b759bbd0b855f824fce5dfd19c26f4a12dfe08a50`.
+its files: sha256 `c8b74b71632057c5518c28d34fadd8b711b38fa239de0425daf7a55718f202b2`.
 
 # Ferrostar
 

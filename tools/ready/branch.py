@@ -8,7 +8,7 @@ import shutil
 import core
 import states
 
-KINDS = ("feature", "bug", "bugfix", "hang", "perf", "plan", "docs", "dependency", "chore")
+KINDS = ("feature", "bug", "bugfix", "hang", "perf", "plan", "docs", "dependency", "chore", "workflow", "action")
 AUTHOR = "skifahrer <generator@mydevelops.com>"
 SUBJECT = re.compile(r"^[a-z]+: (\d+) \S")
 BOOKING = "chore: book ticket"

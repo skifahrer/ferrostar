@@ -20,6 +20,7 @@ branch = importlib.import_module("branch")
 core = importlib.import_module("core")
 ready = importlib.import_module("ready")
 states = importlib.import_module("states")
+pipeline = importlib.import_module("pipeline")
 
 BY = branch.AUTHOR
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
@@ -347,6 +348,7 @@ class SharedTests(unittest.TestCase):
             "build.py",
             "core.py",
             "lint.py",
+            "pipeline.py",
             "ready.py",
             "states.py",
             "test/test_ready.py",
@@ -488,6 +490,61 @@ class MarkTests(unittest.TestCase):
         ready.shutil.which = lambda _name: None
         self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
         self.assertEqual((self.asked, self.finished), ([], []))
+
+
+class PipelineTests(unittest.TestCase):
+    """4013 a workflow/ or action/ branch is checked by its pipeline's validation alone."""
+
+    def setUp(self):
+        self.ran = []
+        self.saved = core.run, core.tool_path, core.git
+        core.run = lambda command, **_: self.ran.append(command[0]) or (0, "")
+        core.tool_path = lambda _requirement: ("/venv", "")
+        exists = mock.patch.object(core.os.path, "exists", return_value=True)
+        exists.start()
+        self.addCleanup(exists.stop)
+
+    def tearDown(self):
+        core.run, core.tool_path, core.git = self.saved
+
+    def test_workflow_and_action_are_branch_kinds(self):
+        for name in ("workflow/nightly-at-two", "action/cache-key"):
+            with self.subTest(name):
+                self.assertIsNone(branch.branch_fault(name))
+                self.assertTrue(pipeline.is_pipeline(name))
+        self.assertFalse(pipeline.is_pipeline("feature/workflow-editor"))
+
+    def test_each_pipeline_file_reaches_its_validation(self):
+        report = core.Report()
+        changed = [".github/workflows/ci.yml", ".github/actions/cache/action.yml", ".github/scripts/plan.py"]
+        pipeline.check(report, changed)
+        self.assertEqual(self.ran, ["actionlint", "check-jsonschema", "python3"])
+        self.assertEqual(report.failed, [])
+
+    def test_a_pipeline_branch_holds_nothing_else(self):
+        report = core.Report()
+        pipeline.check(report, [".github/workflows/ci.yml", "src/app.py"])
+        self.assertEqual(report.failed, ["pipeline only"])
+        self.assertEqual(
+            pipeline.outside(["react-native/.github/actions/setup/action.yml", "tools/x.py"]), ["tools/x.py"]
+        )
+
+    def test_ready_runs_the_pipeline_in_place_of_the_parts(self):
+        ran_parts = []
+        saved = (branch.check, branch.default_branch, branch.changed_paths, core.load_custom, ready.PARTS)
+        branch.check = lambda *_: None
+        branch.default_branch = lambda: "master"
+        branch.changed_paths = lambda _base: [".github/workflows/ci.yml"]
+        core.load_custom = lambda: None
+        core.git = lambda *arguments: "workflow/nightly" if arguments[0] == "branch" else ""
+        ready.PARTS = {part: mock.Mock(check=lambda *_, part=part: ran_parts.append(part)) for part in core.PARTS}
+        try:
+            self.assertEqual(ready.main([]), 0)
+            listed = ready.listing([".github/workflows/ci.yml"], None, "workflow/nightly")
+        finally:
+            branch.check, branch.default_branch, branch.changed_paths, core.load_custom, ready.PARTS = saved
+        self.assertEqual((ran_parts, self.ran), ([], ["actionlint"]))
+        self.assertEqual(listed, ["pipeline: workflows"])
 
 
 class StateTests(unittest.TestCase):
