@@ -499,7 +499,7 @@ class PipelineTests(unittest.TestCase):
         self.ran = []
         self.saved = core.run, core.tool_path, core.git
         core.run = lambda command, **_: self.ran.append(command[0]) or (0, "")
-        core.tool_path = lambda requirement: ("/venv", "")
+        core.tool_path = lambda _requirement: ("/venv", "")
         exists = mock.patch.object(core.os.path, "exists", return_value=True)
         exists.start()
         self.addCleanup(exists.stop)
@@ -537,7 +537,7 @@ class PipelineTests(unittest.TestCase):
         branch.changed_paths = lambda _base: [".github/workflows/ci.yml"]
         core.load_custom = lambda: None
         core.git = lambda *arguments: "workflow/nightly" if arguments[0] == "branch" else ""
-        ready.PARTS = {part: mock.Mock(check=lambda *_: ran_parts.append(part)) for part in core.PARTS}
+        ready.PARTS = {part: mock.Mock(check=lambda *_, part=part: ran_parts.append(part)) for part in core.PARTS}
         try:
             self.assertEqual(ready.main([]), 0)
             listed = ready.listing([".github/workflows/ci.yml"], None, "workflow/nightly")
