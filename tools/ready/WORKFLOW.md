@@ -7,7 +7,12 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 ## Booking
 
 - Branch `<kind>/<description>`, kind one of `feature`, `bug` (or `bugfix`), `hang`, `perf`,
-  `plan`, `docs`, `dependency`, `chore`, pushed with an empty `chore: book ticket` commit.
+  `plan`, `docs`, `dependency`, `chore`, `workflow`, `action`, pushed with an empty
+  `chore: book ticket` commit.
+- `workflow/` and `action/` hold only changes to GitHub workflows, actions and `.github/` scripts.
+  Ready runs no lint, build or unit part for them, only their validation, all on Linux: actionlint
+  on the workflows, the GitHub Actions schema on each `action.yml`, the scripts' tests. So a cloud
+  session takes them to `Ready.`, and CI runs the pipeline itself.
 - A draft PR titled with a sentence on the work; its description starts `Before ready:` and the
   checks to run. Its number is the ticket: never guess one. Book in each repo the work changes.
 - Labels: `booked` and the place it was booked, one of:
