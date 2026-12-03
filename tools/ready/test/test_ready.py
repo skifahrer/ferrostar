@@ -345,6 +345,52 @@ class MergeTests(unittest.TestCase):
         self.assertIn("fatal: not a valid object name", branch.merge_faults("master")[0])
 
 
+class MergeGuardTests(unittest.TestCase):
+    """4066 a long check asks again whether the branch merges before it starts."""
+
+    def setUp(self):
+        self.ran = []
+        self.saved = core.run, core.MERGE_GUARD
+        core.run = lambda command, **_: self.ran.append(command[0]) or (0, "")
+
+    def tearDown(self):
+        core.run, core.MERGE_GUARD = self.saved
+
+    def test_without_a_guard_it_merges(self):
+        core.MERGE_GUARD = None
+        self.assertTrue(core.still_merges(core.Report()))
+
+    def test_a_conflict_starts_no_check_that_asks(self):
+        asked = []
+        core.MERGE_GUARD = lambda _report: asked.append(1) or False
+        report = core.Report()
+        with mock.patch("builtins.print"):
+            core.run_checks(
+                report,
+                ["a.py"],
+                [core.Check("quick", ["ruff"]), core.Check("release", ["xcodebuild"], merges_first=True)],
+            )
+        self.assertEqual((self.ran, asked, report.failed), (["ruff"], [1], ["release"]))
+
+    def test_a_check_that_asks_runs_when_it_merges(self):
+        core.MERGE_GUARD = lambda _report: True
+        with mock.patch("builtins.print"):
+            core.run_checks(core.Report(), ["a.py"], [core.Check("release", ["xcodebuild"], merges_first=True)])
+        self.assertEqual(self.ran, ["xcodebuild"])
+
+    # 4066 ready points the guard at the default branch it read
+    def test_ready_sets_the_guard(self):
+        with (
+            mock.patch.object(branch, "default_branch", lambda: "main"),
+            mock.patch.object(branch, "merge_faults", lambda base: [f"conflicts with origin/{base}"]),
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(ready.main(["--lint"]), 1)
+            report = core.Report()
+            self.assertFalse(core.still_merges(report))
+        self.assertEqual(report.failed, ["still merges into main"])
+
+
 class TimingTests(unittest.TestCase):
     """3614 a step says how long it took, stops at its limit, and the tests show as they run."""
 

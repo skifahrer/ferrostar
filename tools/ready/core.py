@@ -24,6 +24,8 @@ STEP_LIMIT = 15 * 60
 PARTS = ("lint", "build", "unit")
 # 3889 a basic run leaves what needs a simulator to the full one, and can still mark a PR ready
 BASIC = False
+# 4066 ready sets it to ask again whether the branch merges: before a Release build, say
+MERGE_GUARD = None
 
 
 @dataclass
@@ -32,7 +34,7 @@ class Check:
 
     `part` is one of PARTS; a `simulator` check waits for the full run. `tool` is a pinned Python
     package, `ruff==0.16.10`, installed into .build/tools for it; `on_paths` hands it the changed
-    paths it covers.
+    paths it covers; `merges_first` asks again whether the branch merges before it starts.
     """
 
     name: str
@@ -45,6 +47,12 @@ class Check:
     on_paths: bool = False
     part: str = "lint"
     simulator: bool = False
+    merges_first: bool = False
+
+
+def still_merges(report):
+    """Whether the branch still merges into the default branch, asked before a long step."""
+    return MERGE_GUARD(report) if MERGE_GUARD else True
 
 
 def code_paths(paths):
@@ -205,6 +213,9 @@ def run_checks(report, paths, checks):
             continue
         if check.waits and report.failed:
             report.fail(check.name, ["not started: fix what failed above first, it is cheaper"])
+            continue
+        if check.merges_first and not still_merges(report):
+            report.fail(check.name, ["not started: the branch conflicts with the default branch"])
             continue
         env = None
         if check.tool:
