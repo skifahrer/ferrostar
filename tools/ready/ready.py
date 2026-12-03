@@ -14,7 +14,9 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py --list             # which checks the branch's changes would run
     tools/ready/ready.py --request pr.json  # without gh: the pull request as `gh pr view --json` gives it
     tools/ready/ready.py --state coding     # the pull request's state label, the one before taken off
-    tools/ready/ready.py --paint            # every state, mark and place label in its colour
+    tools/ready/ready.py --paint            # every state, mark, place and flag label in its colour
+    tools/ready/ready.py --hand-over        # `take me`: left unfinished, its Continuation paragraph says how on
+    tools/ready/ready.py --take-over        # `take me` off, and the Continuation paragraph shown
 
 Exit 2: everything this machine can run passed, and what is left is named. Logs are in
 .build/ready/. A whole run labels the pull request `ready running`, then `ready`, `bug fixing` or
@@ -22,6 +24,7 @@ Exit 2: everything this machine can run passed, and what is left is named. Logs 
 """
 
 import argparse
+import json
 import shutil
 import sys
 
@@ -47,8 +50,12 @@ def parse(argv):
     parser.add_argument("--mark", action="store_true", help="mark the pull request ready when all passed")
     parser.add_argument("--request", help=f"the pull request as `gh pr view --json {branch.REQUEST_FIELDS}` gives it")
     parser.add_argument("--state", choices=states.NAMES, help="label the pull request with this state, and only it")
-    parser.add_argument("--pr", type=int, help="with --state, the pull request's number when not this branch's")
-    parser.add_argument("--paint", action="store_true", help="make or recolour every state, mark and place label")
+    parser.add_argument(
+        "--pr", type=int, help="with --state, --hand-over or --take-over, the PR's number when not this branch's"
+    )
+    parser.add_argument("--paint", action="store_true", help="make or recolour every state, mark, place and flag label")
+    parser.add_argument("--hand-over", action="store_true", help="label the unfinished pull request `take me`")
+    parser.add_argument("--take-over", action="store_true", help="take `take me` off and show the continuation")
     args = parser.parse_args(argv)
     chosen = [part for part in core.PARTS if getattr(args, part)]
     args.whole = not args.branch and not chosen
@@ -57,8 +64,10 @@ def parse(argv):
         parser.error("--mark needs every part: run it without --branch, --lint, --build or --unit")
     if args.basic and not args.whole:
         parser.error("--basic is every part but the simulator's: run it without --branch, --lint, --build or --unit")
-    if (args.state or args.paint) and (not args.whole or args.mark or args.basic or args.list):
-        parser.error("--state and --paint run alone: they label, they check nothing")
+    labelling = [bool(args.state), args.paint, args.hand_over, args.take_over]
+    if any(labelling) and (sum(labelling) > 1 or not args.whole or args.mark or args.basic or args.list):
+        parser.error("--state, --paint, --hand-over and --take-over run alone: they label, they check nothing")
+    args.labelling = any(labelling)
     return args
 
 
@@ -80,21 +89,35 @@ def listing(paths, custom, branch_name=""):
     return lines
 
 
+def numbered(number):
+    """Pull request `number` as the GitHub API gives it, or only its number without gh."""
+    status, output = states.gh(f"repos/{{owner}}/{{repo}}/pulls/{number}") if shutil.which("gh") else (1, "")
+    return json.loads(output) if status == 0 and output.strip() else {"number": number}
+
+
 def label_state(args):
-    """`--state`: this branch's pull request, or `--pr`, moved to it; `--paint`: the labels coloured."""
+    """`--state` moves this branch's pull request, or `--pr`; `--paint` colours; the rest hand it on."""
     if args.paint:
         return states.paint_all()
-    request = None if args.pr else branch.pull_request(args.request)
-    number = args.pr or (request.get("number") if isinstance(request, dict) else None)
+    if args.pr:
+        # only a hand-over or a take-over reads the description
+        request = numbered(args.pr) if args.hand_over or args.take_over else {"number": args.pr}
+    else:
+        request = branch.pull_request(args.request)
+    number = request.get("number") if isinstance(request, dict) else None
     if not number:
         print("No open pull request for this branch: book the ticket first, or pass --pr.")
         return 1
+    if args.hand_over:
+        return states.hand_over(number, request.get("body"))
+    if args.take_over:
+        return states.take_over(number, request.get("body"))
     return states.move(number, args.state)
 
 
 def main(argv=None):
     args = parse(argv)
-    if args.state or args.paint:
+    if args.labelling:
         return label_state(args)
     core.BASIC = args.basic
     report = core.Report()

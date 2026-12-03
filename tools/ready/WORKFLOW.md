@@ -25,7 +25,8 @@ the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
 
 A PR carries one state label beside its place. `tools/ready/ready.py --state <state>` swaps it,
 taking the one before off; `--paint` makes and colours every label in a repo. Each has a colour of
-its own, from red through yellow, purple and blue to teal, and only the marks are green:
+its own, like a traffic light: from red through orange and amber to yellow-green, never purple or
+blue, and only the marks are full green:
 
 | State | Meaning |
 |---|---|
@@ -43,6 +44,25 @@ its own, from red through yellow, purple and blue to teal, and only the marks ar
 | `waiting for ci` | a Mac ran all it can; CI or another machine runs the rest |
 
 Marking takes the state off and adds the green `done-basic` or `done-full`.
+
+## Handing over
+
+An agent near its limit, or told to finish, commit and push so another can take over, leaves the
+PR for taking instead of half-marking it:
+
+1. Commit and push everything, red tests included, and keep the state label current.
+2. Add a `Continuation:` paragraph to the description, before the `@skifahrer` line and with no
+   blank line inside it: what is done, what is left, the next step, and anything half-made (a
+   failing test, a check not yet run).
+3. Run `tools/ready/ready.py --hand-over`: it labels the PR `take me` (near black, a flag beside
+   the state), and refuses while the description has no `Continuation:` paragraph.
+
+An agent taking it over finds it by the label (`gh api "repos/{owner}/{repo}/issues?labels=take%20me"`),
+checks its branch out and runs `tools/ready/ready.py --take-over`: it takes `take me` off and shows
+the `Continuation:` paragraph, which is where to start. A cloud session adds its own `Session:` line
+beside the first; the place label stays where the PR was booked. It keeps the paragraph current
+while it works and drops it once nothing is left; marking takes a forgotten `take me` off, and ready
+warns while one is on.
 
 ## Ready
 

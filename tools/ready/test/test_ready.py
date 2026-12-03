@@ -570,6 +570,7 @@ class StateTests(unittest.TestCase):
         return [asked[2].rsplit("/", 1)[-1] for asked in self.asked if asked[:2] == ["-X", "DELETE"]]
 
     # 3955 red first, green last; 3980 every state its own colour, and none passes for done
+    # 4055 a traffic light: no purple or blue, the hue only climbs from red towards green
     def test_the_palette_runs_from_red_to_green(self):
         def hue(name):
             red, green, blue = (int(states.colour(name)[at : at + 2], 16) / 255 for at in (0, 2, 4))
@@ -585,8 +586,9 @@ class StateTests(unittest.TestCase):
         for name in ("done-basic", "done-full"):
             self.assertAlmostEqual(hue(name), 122, delta=5)
         self.assertEqual(len({states.colour(name) for name, _ in states.LABELS}), len(states.LABELS))
-        steps = [h if h <= 90 else 450 - h for h in map(hue, states.NAMES)]
-        self.assertEqual(steps, sorted(steps), "the states step from red towards green in order")
+        steps = [hue(name) for name in states.NAMES]
+        self.assertEqual(steps, sorted(set(steps)), "the states step from red towards green in order")
+        self.assertLess(steps[-1], 90, "a state past yellow-green, towards blue")
 
     # 3968 where a PR was booked has a colour of its own: cloud light blue, a Mac near white
     def test_the_places_have_their_colours(self):
@@ -605,12 +607,47 @@ class StateTests(unittest.TestCase):
         self.assertEqual(renamed[:3], ["-X", "PATCH", "repos/{owner}/{repo}/labels/full"])
         self.assertIn("new_name=done-full", renamed)
 
-    # 3968 painting reaches every state, mark and place
+    # 3968 painting reaches every state, mark and place; 4055 and `take me`
     def test_painting_reaches_every_label(self):
         states.paint_all()
         painted = {asked[2].rsplit("/", 1)[-1] for asked in self.asked}
         self.assertEqual(len(painted), len(states.EVERY))
         self.assertIn("workflow", painted)
+        self.assertIn("take%20me", painted)
+
+    # 4055 `take me` is a flag beside the state, in a colour no state or place has
+    def test_take_me_is_a_flag_of_its_own_colour(self):
+        self.assertNotIn(states.TAKE_ME, states.NAMES)
+        others = {states.colour(name) for name, _ in states.LABELS + states.PLACES}
+        self.assertNotIn(states.colour(states.TAKE_ME), others)
+
+    # 4055 the continuation is its paragraph, up to the next blank line
+    def test_the_continuation_is_read_from_the_description(self):
+        body = "Before ready: x\n\nDoes y.\n\nContinuation: half done\n- next: tests\n\n@skifahrer"
+        self.assertEqual(states.continuation(body), "Continuation: half done\n- next: tests")
+        last = "Continuation: at the end\n- left: all"
+        self.assertEqual(states.continuation(last), last)
+        self.assertIsNone(states.continuation("Before ready: x\n\n@skifahrer"))
+        self.assertIsNone(states.continuation(None))
+
+    # 4055 no hand-over without a continuation, so a taker always finds one
+    def test_a_hand_over_needs_a_continuation(self):
+        self.assertEqual(states.hand_over(7, "Before ready: x\n\n@skifahrer"), 1)
+        self.assertEqual(self.asked, [])
+        self.assertEqual(states.hand_over(7, "Continuation: left the tests"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=take me"], self.asked)
+
+    # 4055 taking over takes `take me` off and shows the continuation
+    def test_a_take_over_takes_the_flag_off(self):
+        self.labels = ["cloud", "coding", "take me"]
+        with mock.patch("builtins.print") as shown:
+            self.assertEqual(states.take_over(7, "Continuation: left the tests"), 0)
+        shown.assert_called_with("Continuation: left the tests")
+        self.assertEqual(self.deleted(), ["take%20me"])
+        self.asked, self.labels = [], ["cloud"]
+        with mock.patch("builtins.print"):
+            states.take_over(7, "")
+        self.assertEqual(self.deleted(), [])
 
     # 3955 the states the rules name, every one with a label
     def test_every_state_is_named(self):
@@ -656,6 +693,12 @@ class StateTests(unittest.TestCase):
         self.assertEqual(states.finish(7, "done-full"), 0)
         self.assertEqual(self.deleted(), ["ready%20running"])
 
+    # 4055 a marked PR is done, so it is no longer for taking
+    def test_finishing_takes_take_me_off(self):
+        self.labels = ["cloud", "coding", "take me"]
+        states.finish(7, "done-basic")
+        self.assertEqual(self.deleted(), ["coding", "take%20me"])
+
     def test_an_unknown_state_is_refused(self):
         with self.assertRaises(ValueError):
             states.move(7, "done")
@@ -673,6 +716,8 @@ class StateTests(unittest.TestCase):
         # 3976 a Mac's PR waiting for a Mac is named
         self.assertEqual(len(states.state_warnings(["mac", "waiting for mac"], "mac")), 1)
         self.assertEqual(states.state_warnings(["cloud", "waiting for mac"], "cloud"), [])
+        # 4055 a PR still for taking is named
+        self.assertEqual(len(states.state_warnings(["cloud", "coding", "take me"], "cloud")), 1)
 
 
 class RunStateTests(unittest.TestCase):
@@ -755,6 +800,26 @@ class RunStateTests(unittest.TestCase):
             ready.parse(["--state", "done"])
         self.assertEqual(ready.main(["--state", "testing", "--pr", "9"]), 0)
         self.assertEqual(self.moves, [(9, "testing")])
+
+    # 4055 handing over and taking over run alone, and read the PR's description
+    def test_a_hand_over_and_a_take_over_run_alone(self):
+        for flags in (["--hand-over", "--mark"], ["--hand-over", "--take-over"], ["--take-over", "--state", "coding"]):
+            with self.subTest(flags), self.assertRaises(SystemExit):
+                ready.parse(flags)
+        handed = []
+        request = {"number": 9, "body": "Continuation: tests"}
+        with mock.patch.object(states, "hand_over", lambda *given: handed.append(given) or 0):
+            with mock.patch.object(ready, "numbered", lambda _number: request):
+                self.assertEqual(ready.main(["--hand-over", "--pr", "9"]), 0)
+            with mock.patch.object(branch, "pull_request", lambda _given: request):
+                self.assertEqual(ready.main(["--hand-over"]), 0)
+        self.assertEqual(handed, [(9, "Continuation: tests")] * 2)
+        with mock.patch.object(states, "take_over", lambda number, _body: handed.append(("taken", number)) or 0):
+            with mock.patch.object(branch, "pull_request", lambda _given: None), mock.patch("builtins.print"):
+                self.assertEqual(ready.main(["--take-over"]), 1)
+            with mock.patch.object(ready, "numbered", lambda _number: request):
+                self.assertEqual(ready.main(["--take-over", "--pr", "9"]), 0)
+        self.assertEqual(handed[-1], ("taken", 9))
 
 
 if __name__ == "__main__":
