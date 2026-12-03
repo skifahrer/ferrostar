@@ -22,6 +22,8 @@ REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
 # 3955 the session a cloud PR was booked in, which its description keeps; 3958 its link or its id
 SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", re.MULTILINE)
 WHERE = ("cloud", "mac", "workflow")
+# 4061 every agent reads CLAUDE.md whole, so its length is held below this
+CLAUDE_MD_LINES = 180
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
 
@@ -123,6 +125,37 @@ def label_faults(labels, here=None):
     ]
 
 
+def claude_md_faults(sizes):
+    """`sizes` maps each CLAUDE.md to its line count; one of CLAUDE_MD_LINES or more is a fault."""
+    return [
+        f"{path} has {lines} lines, {CLAUDE_MD_LINES} or more: move detail to WORKFLOW.md, a skill or a doc"
+        for path, lines in sorted(sizes.items())
+        if lines >= CLAUDE_MD_LINES
+    ]
+
+
+def claude_md_sizes():
+    """Each CLAUDE.md git tracks, by its line count in the tree."""
+    sizes = {}
+    for path in core.git("ls-files", "CLAUDE.md", "*/CLAUDE.md").splitlines():
+        with open(os.path.join(core.ROOT, path), encoding="utf-8") as file:
+            sizes[path] = sum(1 for _ in file)
+    return sizes
+
+
+def merge_faults(base):
+    """The files HEAD conflicts in with the default branch as it is now on origin; none when it merges."""
+    core.git("fetch", "--quiet", "origin", base)
+    status, output = core.run(["git", "merge-tree", "--write-tree", "--name-only", f"origin/{base}", "HEAD"])
+    if status == 0:
+        return []
+    # past the tree's id, the conflicting files until the blank line before git's messages
+    lines = output.splitlines()
+    files = lines[1 : lines.index("")] if "" in lines else lines[1:]
+    where = f" in {', '.join(files)}" if files and status == 1 else f": {output.strip()[:200]}"
+    return [f"conflicts with origin/{base}{where}", f"merge origin/{base} in (never rebase), fix, push, run again"]
+
+
 def default_branch():
     ref = core.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     if ref.startswith("origin/"):
@@ -172,11 +205,6 @@ def check(report, base, given=None):
     ahead = core.git("rev-parse", "HEAD") != core.git("rev-parse", "--verify", "--quiet", f"origin/{branch}")
     report.judge("everything is pushed", ["`git push origin HEAD` first"] if ahead else [])
 
-    merges = core.run(["git", "merge-tree", "--write-tree", f"origin/{base}", "HEAD"])[0] == 0
-    report.judge(
-        f"merges into {base}", [] if merges else [f"conflicts: merge origin/{base} in (never rebase), check, push"]
-    )
-
     request = pull_request(given)
     if request == "no gh":
         report.leave(
@@ -198,4 +226,5 @@ def check(report, base, given=None):
         ) + states.state_warnings(label_names(request.get("labels")), place_of(request.get("labels"))):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
+    report.judge("CLAUDE.md size", claude_md_faults(claude_md_sizes()), f"under {CLAUDE_MD_LINES} lines")
     return request
