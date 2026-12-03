@@ -2,6 +2,7 @@
 """The one command before a pull request is marked ready: every local check, in order.
 
 Everything in tools/ready/ but custom/ is the same in all nine repos (CLAUDE.md, shared rules).
+A merge conflict with the default branch stops it first, and again before the parts.
 It checks the branch, its commits and the pull request's words, then the repo's own checks from
 custom/checks.py for what the branch changed, part by part: lint, build, unit. Docs alone run
 nothing, and a `workflow/` or `action/` branch only its pipeline's validation (pipeline.py). A check
@@ -122,6 +123,9 @@ def main(argv=None):
     core.BASIC = args.basic
     report = core.Report()
     base = branch.default_branch()
+    # 4061 a conflict stops the run before anything else, and again before the parts
+    if not args.list and not merges(report, base):
+        return core.verdict(report) if args.whole else part_verdict(report, args)
     changed = branch.changed_paths(base)
     paths = core.code_paths(changed)
     custom = core.load_custom()
@@ -134,15 +138,8 @@ def main(argv=None):
     labelled = request if args.whole and not args.request else None
     if labelled:
         states.move(labelled["number"], "ready running")
-    if args.parts and not changed:
-        report.fail("changes", ["the branch changes nothing yet"])
-    elif args.parts and not paths:
-        report.passed("docs alone", "no checks to run")
-    elif args.parts and pipeline.is_pipeline(core.git("branch", "--show-current")):
-        pipeline.check(report, paths)
-    else:
-        for part in args.parts:
-            PARTS[part].check(report, paths, custom)
+    if args.parts and merges(report, base, "still "):
+        check_parts(report, args.parts, changed, paths, custom)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
     label = "done-basic" if args.basic else "done-full"
@@ -156,6 +153,26 @@ def main(argv=None):
     if status == 0 and args.whole and not args.mark:
         print(f"Mark it: {core.COMMAND}{' --basic' * args.basic} --mark, which labels it `{label}`")
     return status
+
+
+def check_parts(report, parts, changed, paths, custom):
+    """The parts asked for, on what the branch changed."""
+    if not changed:
+        report.fail("changes", ["the branch changes nothing yet"])
+    elif not paths:
+        report.passed("docs alone", "no checks to run")
+    elif pipeline.is_pipeline(core.git("branch", "--show-current")):
+        pipeline.check(report, paths)
+    else:
+        for part in parts:
+            PARTS[part].check(report, paths, custom)
+
+
+def merges(report, base, again=""):
+    """Whether HEAD merges into the default branch; a conflict is a fault that stops the run."""
+    faults = branch.merge_faults(base)
+    report.judge(f"{again}merges into {base}", faults)
+    return not faults
 
 
 def mark(request, label):

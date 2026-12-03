@@ -69,6 +69,9 @@ warns while one is on.
 `tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
 in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
 
+- First of all it fetches the default branch and stops on a merge conflict with it, naming the
+  files; it asks again before the lint, build and unit parts, in case it moved meanwhile. Merge
+  `origin/<default>` in (never rebase), fix, push and run again.
 - Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
   fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
 

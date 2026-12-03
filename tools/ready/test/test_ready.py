@@ -319,6 +319,32 @@ class ClaudeMdTests(unittest.TestCase):
         self.assertEqual(branch.claude_md_faults(branch.claude_md_sizes()), [])
 
 
+class MergeTests(unittest.TestCase):
+    """4061 a branch that conflicts with the default branch names the files and how to fix it."""
+
+    def setUp(self):
+        self.saved = core.run, core.git
+        core.git = lambda *_: ""
+
+    def tearDown(self):
+        core.run, core.git = self.saved
+
+    def test_a_clean_merge_has_no_faults(self):
+        core.run = lambda *_a, **_k: (0, "4b825dc\n")
+        self.assertEqual(branch.merge_faults("master"), [])
+
+    def test_a_conflict_names_its_files(self):
+        core.run = lambda *_a, **_k: (1, "4b825dc\na.py\nb/c.swift\n\nAuto-merging a.py\nCONFLICT (content)\n")
+        faults = branch.merge_faults("master")
+        self.assertEqual(faults[0], "conflicts with origin/master in a.py, b/c.swift")
+        self.assertIn("never rebase", faults[1])
+
+    # 4061 git failing to merge at all stops the run too, with git's words
+    def test_a_failing_merge_tree_is_a_fault(self):
+        core.run = lambda *_a, **_k: (128, "fatal: not a valid object name origin/master\n")
+        self.assertIn("fatal: not a valid object name", branch.merge_faults("master")[0])
+
+
 class TimingTests(unittest.TestCase):
     """3614 a step says how long it took, stops at its limit, and the tests show as they run."""
 
@@ -565,11 +591,14 @@ class PipelineTests(unittest.TestCase):
         core.load_custom = lambda: None
         core.git = lambda *arguments: "workflow/nightly" if arguments[0] == "branch" else ""
         ready.PARTS = {part: mock.Mock(check=lambda *_, part=part: ran_parts.append(part)) for part in core.PARTS}
+        merging = mock.patch.object(branch, "merge_faults", lambda _base: [])
+        merging.start()
         try:
             self.assertEqual(ready.main([]), 0)
             listed = ready.listing([".github/workflows/ci.yml"], None, "workflow/nightly")
         finally:
             branch.check, branch.default_branch, branch.changed_paths, core.load_custom, ready.PARTS = saved
+            merging.stop()
         self.assertEqual((ran_parts, self.ran), ([], ["actionlint"]))
         self.assertEqual(listed, ["pipeline: workflows"])
 
@@ -773,6 +802,12 @@ class RunStateTests(unittest.TestCase):
         self.status = 0
         core.verdict = lambda _report: self.status
         ready.mark = lambda request, label: self.moves.append((request["number"], label)) or 0
+        self.conflicts = []
+        self.merging = mock.patch.object(
+            branch, "merge_faults", lambda _base: self.conflicts.pop(0) if self.conflicts else []
+        )
+        self.merging.start()
+        self.addCleanup(self.merging.stop)
 
     def tearDown(self):
         (
@@ -809,6 +844,28 @@ class RunStateTests(unittest.TestCase):
         self.moves, self.cleared, self.status = [], [], 1
         ready.main([])
         self.assertEqual((self.moves, self.cleared), ([(7, "ready running"), (7, "bug fixing")], []))
+
+    # 4061 a conflict stops the run first: nothing is checked or labelled
+    def test_a_conflict_stops_the_run_first(self):
+        ran = []
+        self.conflicts = [["conflicts with origin/master in a.py"]]
+        core.verdict = lambda report: int(bool(report.failed))
+        with mock.patch.object(branch, "check", lambda *_: ran.append("branch")), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--mark"]), 1)
+            self.conflicts = [["conflicts with origin/master in a.py"]]
+            self.assertEqual(ready.main(["--lint"]), 1)
+        self.assertEqual((ran, self.moves), ([], []))
+
+    # 4061 master moved while the branch was checked: the parts do not run, and the PR is bug fixing
+    def test_a_conflict_before_the_parts_stops_them(self):
+        ran = []
+        self.conflicts = [[], ["conflicts with origin/master in a.py"]]
+        core.verdict = lambda report: int(bool(report.failed))
+        with mock.patch.object(ready, "check_parts", lambda *_: ran.append("parts")), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--basic", "--mark"]), 1)
+            self.assertEqual(ready.main([]), 0)
+        self.assertEqual(ran, ["parts"])
+        self.assertEqual(self.moves[:2], [(7, "ready running"), (7, "bug fixing")])
 
     def test_marking_leaves_the_mark_instead(self):
         self.assertEqual(ready.main(["--basic", "--mark"]), 0)

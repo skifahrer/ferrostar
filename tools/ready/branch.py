@@ -143,6 +143,19 @@ def claude_md_sizes():
     return sizes
 
 
+def merge_faults(base):
+    """The files HEAD conflicts in with the default branch as it is now on origin; none when it merges."""
+    core.git("fetch", "--quiet", "origin", base)
+    status, output = core.run(["git", "merge-tree", "--write-tree", "--name-only", f"origin/{base}", "HEAD"])
+    if status == 0:
+        return []
+    # past the tree's id, the conflicting files until the blank line before git's messages
+    lines = output.splitlines()
+    files = lines[1 : lines.index("")] if "" in lines else lines[1:]
+    where = f" in {', '.join(files)}" if files and status == 1 else f": {output.strip()[:200]}"
+    return [f"conflicts with origin/{base}{where}", f"merge origin/{base} in (never rebase), fix, push, run again"]
+
+
 def default_branch():
     ref = core.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     if ref.startswith("origin/"):
@@ -191,11 +204,6 @@ def check(report, base, given=None):
     core.git("fetch", "--quiet", "origin")
     ahead = core.git("rev-parse", "HEAD") != core.git("rev-parse", "--verify", "--quiet", f"origin/{branch}")
     report.judge("everything is pushed", ["`git push origin HEAD` first"] if ahead else [])
-
-    merges = core.run(["git", "merge-tree", "--write-tree", f"origin/{base}", "HEAD"])[0] == 0
-    report.judge(
-        f"merges into {base}", [] if merges else [f"conflicts: merge origin/{base} in (never rebase), check, push"]
-    )
 
     request = pull_request(given)
     if request == "no gh":
