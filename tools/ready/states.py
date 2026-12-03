@@ -1,6 +1,7 @@
-"""The state a pull request is in, one label at a time from red to green, and where it was booked."""
+"""The state a pull request is in, one label at a time from red to green, where it was booked, and `take me`."""
 
 import colorsys
+import re
 import shutil
 import urllib.parse
 
@@ -33,10 +34,15 @@ PLACES = (
     ("local", "booked on a Mac"),
     ("workflow", "opened by a GitHub workflow"),
 )
+TAKE_ME = "take me"
+FLAGS = ((TAKE_ME, "not done: another agent continues it from its Continuation section"),)
 NAMES = tuple(name for name, _ in STATES)
 LABELS = STATES + MARKS
-EVERY = LABELS + PLACES
+EVERY = LABELS + PLACES + FLAGS
 PLACE_COLOURS = {"cloud": "a5d8ff", "mac": "f6f8fa", "local": "f6f8fa", "workflow": "d0d7de"}
+FLAG_COLOURS = {TAKE_ME: "1f2328"}
+# 4055 what was done, what is left and the next step, for whoever takes the PR over
+CONTINUATION = re.compile(r"^Continuation:.*?(?=\n\s*\n|\Z)", re.MULTILINE | re.DOTALL)
 AFTER_RUN = {0: "ready", 1: "bug fixing", 2: "waiting for mac"}
 
 
@@ -52,14 +58,16 @@ def hls(hue, lightness, saturation):
     return "".join(f"{round(part * 255):02x}" for part in colorsys.hls_to_rgb(hue / 360, lightness, saturation))
 
 
-# 3980 red to yellow, then round the wheel's far side to green, so no state passes for done
-HUES = (0, 22, 38, 52, 290, 268, 248, 228, 210, 192, 182, 172)
+# 4055 a traffic light: red through amber to yellow-green, and only the marks full green
+HUES = (0, 8, 15, 23, 31, 38, 46, 53, 61, 69, 76, 84)
 
 
 def colour(name):
     """The label's hex colour: a state's place from red towards green, a mark green, a place its own."""
     if name in PLACE_COLOURS:
         return PLACE_COLOURS[name]
+    if name in FLAG_COLOURS:
+        return FLAG_COLOURS[name]
     if name in RENAMED:
         return hls(125, 0.6, 0.5) if name == "done-basic" else hls(120, 0.36, 0.6)
     return hls(HUES[NAMES.index(name)], 0.5, 0.72)
@@ -112,8 +120,37 @@ def move(number, state):
 
 
 def finish(number, mark):
-    """The pull request marked `done-basic` or `done-full`, its state label taken off."""
-    return label(number, mark, [name for name in current(number) if name in NAMES])
+    """The pull request marked `done-basic` or `done-full`, its state label and `take me` taken off."""
+    return label(number, mark, [name for name in current(number) if name in NAMES or name == TAKE_ME])
+
+
+def continuation(body):
+    """The description's `Continuation:` paragraph, or None."""
+    found = CONTINUATION.search(body or "")
+    return found.group(0).strip() if found else None
+
+
+def hand_over(number, body):
+    """The pull request labelled `take me`, once its description says how to continue."""
+    if not continuation(body):
+        print(f"#{number} is not handed over: its description needs a `Continuation:` paragraph first.")
+        return 1
+    if not shutil.which("gh"):
+        print(f"Label #{number} `{TAKE_ME}` by hand: no gh here.")
+        return 0
+    paint(TAKE_ME)
+    return gh(f"repos/{{owner}}/{{repo}}/issues/{number}/labels", "-f", f"labels[]={TAKE_ME}")[0]
+
+
+def take_over(number, body):
+    """`take me` taken off the pull request, and its continuation shown to the one taking it."""
+    print(continuation(body) or f"#{number} has no `Continuation:` paragraph: read its commits and description.")
+    if not shutil.which("gh"):
+        print(f"Take `{TAKE_ME}` off #{number} by hand: no gh here.")
+        return 0
+    if TAKE_ME not in current(number):
+        return 0
+    return gh("-X", "DELETE", f"repos/{{owner}}/{{repo}}/issues/{number}/labels/{urllib.parse.quote(TAKE_ME)}")[0]
 
 
 def marked(labels):
@@ -137,9 +174,11 @@ def state_warnings(labels, place=None):
     warnings = [f"the PR is in {len(states)} states at once ({', '.join(states)}): keep one"] if len(states) > 1 else []
     if place == "mac" and "waiting for mac" in states:
         warnings.append("a PR booked on a Mac waits for no Mac: `waiting for ci`, or run ready there")
+    if TAKE_ME in labels:
+        warnings.append(f"the PR is labelled `{TAKE_ME}`: take it over with --take-over, which reads its continuation")
     return warnings
 
 
 def paint_all():
-    """Every state, mark and place label in this repo, made or recoloured; 0 when all were."""
+    """Every state, mark, place and flag label in this repo, made or recoloured; 0 when all were."""
     return max(paint(name) for name, _ in EVERY)

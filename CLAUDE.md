@@ -16,6 +16,10 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
    workflows or actions books `workflow/` or `action/`, which ready checks by validation alone.
 4. **CI red**: fix it in that PR, or in the next once it is merged; a failure the PR did not cause
    gets its own PR off the default branch. Never switch a test or lint off.
+5. **Hand over** near your limit, or when told to finish so another agent can take over: push all,
+   add a `Continuation:` paragraph to the PR's description, run `tools/ready/ready.py --hand-over`
+   (labels it `take me`). Taking a `take me` PR over, run `--take-over` first: it takes the label
+   off and shows the continuation, which is where to start.
 
 ## Commits and PRs
 
@@ -39,7 +43,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `c8b74b71632057c5518c28d34fadd8b711b38fa239de0425daf7a55718f202b2`.
+its files: sha256 `f649c731743a5f919dcb647e09aaa202fc64370ca661061e3bf15dbd491a7375`.
 
 # Ferrostar
 
