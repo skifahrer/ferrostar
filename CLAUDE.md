@@ -14,6 +14,8 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 3. **Run `tools/ready/ready.py`** (`--basic` where no simulator runs), fix what it names, and on
    `Ready.` or `Basic ready.` mark the PR with `--mark` without waiting for CI. A change to GitHub
    workflows or actions books `workflow/` or `action/`, which ready checks by validation alone.
+   Run it in the background and check every minute that it is alive and its output still moves;
+   one stuck for five minutes is stopped, its cause fixed and the run started again (`WORKFLOW.md`).
 4. **CI red**: fix it in that PR, or in the next once it is merged; a failure the PR did not cause
    gets its own PR off the default branch. Never switch a test or lint off.
 5. **Hand over** near your limit, or when told to finish so another agent can take over: push all,
@@ -43,7 +45,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `2c3cd626532b3225319d35fcc30d7488750dddbf4b9d6a4eb492061a3c649d95`.
+its files: sha256 `84477a5b875aafcec38d9b86d898dcced81ea68e5e7f74610eca9e79f8798079`.
 
 # Ferrostar
 
