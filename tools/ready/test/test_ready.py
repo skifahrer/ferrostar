@@ -292,6 +292,33 @@ class CheckTests(unittest.TestCase):
             os.unlink(file.name)
 
 
+class ClaudeMdTests(unittest.TestCase):
+    """4061 every CLAUDE.md is read whole by each agent, so it stays under 180 lines."""
+
+    # 4061 179 lines pass, 180 fail, and a nested CLAUDE.md is held too
+    def test_a_long_claude_md_fails(self):
+        self.assertEqual(branch.claude_md_faults({"CLAUDE.md": 179}), [])
+        faults = branch.claude_md_faults({"CLAUDE.md": 180, "Wasm/CLAUDE.md": 240, "docs/CLAUDE.md": 12})
+        self.assertEqual([fault.split()[0] for fault in faults], ["CLAUDE.md", "Wasm/CLAUDE.md"])
+
+    # 4061 the files git tracks are counted where they are
+    def test_the_tracked_files_are_counted(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "Wasm"))
+            for path, lines in (("CLAUDE.md", 3), ("Wasm/CLAUDE.md", 200)):
+                with open(os.path.join(root, path), "w", encoding="utf-8") as file:
+                    file.write("rule\n" * lines)
+            with (
+                mock.patch.object(core, "ROOT", root),
+                mock.patch.object(core, "git", lambda *_: "CLAUDE.md\nWasm/CLAUDE.md"),
+            ):
+                self.assertEqual(branch.claude_md_sizes(), {"CLAUDE.md": 3, "Wasm/CLAUDE.md": 200})
+
+    # 4061 this repo's own CLAUDE.md is within the limit
+    def test_this_repo_s_claude_md_is_short_enough(self):
+        self.assertEqual(branch.claude_md_faults(branch.claude_md_sizes()), [])
+
+
 class TimingTests(unittest.TestCase):
     """3614 a step says how long it took, stops at its limit, and the tests show as they run."""
 

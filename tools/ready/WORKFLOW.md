@@ -69,6 +69,9 @@ warns while one is on.
 `tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
 in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
 
+- Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
+  fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
+
 - Ends `Ready.`: mark the PR ready with `--mark`, labelled `done-full`, without waiting for CI.
 - `--basic` runs all but what needs a simulator (in rikimaps it builds Debug on from the last
   build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready

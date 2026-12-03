@@ -22,6 +22,8 @@ REQUEST_FIELDS = "number,title,body,mergeable,isDraft,state,labels"
 # 3955 the session a cloud PR was booked in, which its description keeps; 3958 its link or its id
 SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", re.MULTILINE)
 WHERE = ("cloud", "mac", "workflow")
+# 4061 every agent reads CLAUDE.md whole, so its length is held below this
+CLAUDE_MD_LINES = 180
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
 
@@ -123,6 +125,24 @@ def label_faults(labels, here=None):
     ]
 
 
+def claude_md_faults(sizes):
+    """`sizes` maps each CLAUDE.md to its line count; one of CLAUDE_MD_LINES or more is a fault."""
+    return [
+        f"{path} has {lines} lines, {CLAUDE_MD_LINES} or more: move detail to WORKFLOW.md, a skill or a doc"
+        for path, lines in sorted(sizes.items())
+        if lines >= CLAUDE_MD_LINES
+    ]
+
+
+def claude_md_sizes():
+    """Each CLAUDE.md git tracks, by its line count in the tree."""
+    sizes = {}
+    for path in core.git("ls-files", "CLAUDE.md", "*/CLAUDE.md").splitlines():
+        with open(os.path.join(core.ROOT, path), encoding="utf-8") as file:
+            sizes[path] = sum(1 for _ in file)
+    return sizes
+
+
 def default_branch():
     ref = core.git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")
     if ref.startswith("origin/"):
@@ -198,4 +218,5 @@ def check(report, base, given=None):
         ) + states.state_warnings(label_names(request.get("labels")), place_of(request.get("labels"))):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
+    report.judge("CLAUDE.md size", claude_md_faults(claude_md_sizes()), f"under {CLAUDE_MD_LINES} lines")
     return request
