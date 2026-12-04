@@ -12,6 +12,7 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py                    # every part; exit 0: mark it ready, 1: fix, push, run again
     tools/ready/ready.py --mark             # the same, then `gh pr ready` and the label `done-full`
     tools/ready/ready.py --basic --mark     # all but what needs a simulator, and `done-basic`
+    tools/ready/ready.py --docs --mark      # Markdown alone: the branch part, and `done-full`
     tools/ready/ready.py --lint --unit      # only those parts: never Ready, a quicker look
     tools/ready/ready.py --list             # which checks the branch's changes would run
     tools/ready/ready.py --request pr.json  # without gh: the pull request as `gh pr view --json` gives it
@@ -49,6 +50,7 @@ def parse(argv):
         parser.add_argument(f"--{part}", action="store_true", help=f"the {part} part of the repo's checks")
     parser.add_argument("--list", action="store_true", help="name the checks the branch's changes would run")
     parser.add_argument("--basic", action="store_true", help="every part but the checks that need a simulator")
+    parser.add_argument("--docs", action="store_true", help="a change to Markdown alone: any other file fails")
     parser.add_argument("--mark", action="store_true", help="mark the pull request ready when all passed")
     parser.add_argument("--request", help=f"the pull request as `gh pr view --json {branch.REQUEST_FIELDS}` gives it")
     parser.add_argument("--state", choices=states.NAMES, help="label the pull request with this state, and only it")
@@ -66,8 +68,10 @@ def parse(argv):
         parser.error("--mark needs every part: run it without --branch, --lint, --build or --unit")
     if args.basic and not args.whole:
         parser.error("--basic is every part but the simulator's: run it without --branch, --lint, --build or --unit")
+    if args.docs and (args.basic or not args.whole):
+        parser.error("--docs is the whole run for docs: run it without --basic, --branch, --lint, --build or --unit")
     labelling = [bool(args.state), args.paint, args.hand_over, args.take_over]
-    if any(labelling) and (sum(labelling) > 1 or not args.whole or args.mark or args.basic or args.list):
+    if any(labelling) and (sum(labelling) > 1 or not args.whole or args.mark or args.basic or args.docs or args.list):
         parser.error("--state, --paint, --hand-over and --take-over run alone: they label, they check nothing")
     args.labelling = any(labelling)
     return args
@@ -130,7 +134,8 @@ def main(argv=None):
         return core.verdict(report) if args.whole else part_verdict(report, args)
     changed = branch.changed_paths(base)
     paths = core.code_paths(changed)
-    custom = core.load_custom()
+    # 4111 docs alone load no repo checks, so nothing of the build is even imported
+    custom = None if args.docs else core.load_custom()
     if args.list:
         print("\n".join(listing(paths, custom, core.git("branch", "--show-current"))))
         return 0
@@ -141,7 +146,7 @@ def main(argv=None):
     if labelled:
         states.move(labelled["number"], "ready running")
     if args.parts and merges(report, base, "still "):
-        check_parts(report, args.parts, changed, paths, custom)
+        check_parts(report, args.parts, changed, paths, custom, args.docs)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
     label = "done-basic" if args.basic else "done-full"
@@ -153,14 +158,17 @@ def main(argv=None):
     elif labelled:
         states.move(labelled["number"], states.after_run(status, core.PLATFORM))
     if status == 0 and args.whole and not args.mark:
-        print(f"Mark it: {core.COMMAND}{' --basic' * args.basic} --mark, which labels it `{label}`")
+        flag = " --basic" * args.basic + " --docs" * args.docs
+        print(f"Mark it: {core.COMMAND}{flag} --mark, which labels it `{label}`")
     return status
 
 
-def check_parts(report, parts, changed, paths, custom):
-    """The parts asked for, on what the branch changed."""
+def check_parts(report, parts, changed, paths, custom, docs=False):
+    """The parts asked for, on what the branch changed; with `docs`, only that it changed docs alone."""
     if not changed:
         report.fail("changes", ["the branch changes nothing yet"])
+    elif docs and paths:
+        report.fail("docs alone", [f"{path} is no doc" for path in paths] + [f"run {core.COMMAND} without --docs"])
     elif not paths:
         report.passed("docs alone", "no checks to run")
     elif pipeline.is_pipeline(core.git("branch", "--show-current")):
