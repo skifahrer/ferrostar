@@ -1,7 +1,7 @@
 name: ready
 
 # A cloud session cannot run every check: this runner runs ready again on each push
-# to a cloud PR, with the tools a cloud session lacks.
+# to a cloud PR, with the tools a cloud session lacks, and marks the PR when it passes.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -20,7 +20,9 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-      pull-requests: read
+      # marking makes the draft ready and swaps its labels for `done-basic` or `done-full`
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,9 +46,9 @@ jobs:
           # given the PR as JSON, ready leaves its labels to the session that owns it
           gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
           status=0
-          python3 tools/ready/ready.py "$mode" --request "$RUNNER_TEMP/pr.json" || status=$?
+          python3 tools/ready/ready.py "$mode" --mark --request "$RUNNER_TEMP/pr.json" || status=$?
           if [ "$status" -eq 2 ]; then
-            echo "::notice::ready $mode passed all this runner can check; the rest needs a Mac"
+            echo "::notice::ready $mode passed all this runner can check; the rest needs a Mac, so it is not marked"
             exit 0
           fi
           exit "$status"
