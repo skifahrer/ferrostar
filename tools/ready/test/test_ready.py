@@ -530,6 +530,23 @@ class PartTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             ready.parse(["--basic", "--lint"])
 
+    # 4111 docs is the whole run for Markdown alone, so it can mark; with basic or a part it is refused
+    def test_docs_is_every_part(self):
+        args = ready.parse(["--docs", "--mark"])
+        self.assertTrue(args.whole and args.docs and args.mark)
+        for other in ("--basic", "--lint", "--branch", "--paint"):
+            with self.subTest(other), self.assertRaises(SystemExit):
+                ready.parse(["--docs", other])
+
+    # 4111 a docs run fails on any file not a doc, and passes on docs alone with nothing run
+    def test_docs_fail_on_a_file_not_a_doc(self):
+        report = core.Report()
+        ready.check_parts(report, core.PARTS, ["CLAUDE.md", "tools/lint.sh"], ["tools/lint.sh"], None, docs=True)
+        self.assertEqual(report.failed, ["docs alone"])
+        report = core.Report()
+        ready.check_parts(report, core.PARTS, ["CLAUDE.md"], [], None, docs=True)
+        self.assertEqual(report.failed, [])
+
     def test_some_parts_alone_are_never_ready(self):
         args = ready.parse(["--lint"])
         self.assertEqual(ready.part_verdict(core.Report(), args), 0)
@@ -907,7 +924,11 @@ class RunStateTests(unittest.TestCase):
         ran = []
         self.conflicts = [[], ["conflicts with origin/master in a.py"]]
         core.verdict = lambda report: int(bool(report.failed))
-        with mock.patch.object(ready, "check_parts", lambda *_: ran.append("parts")), mock.patch("builtins.print"):
+
+        def parts(*_, **__):
+            ran.append("parts")
+
+        with mock.patch.object(ready, "check_parts", parts), mock.patch("builtins.print"):
             self.assertEqual(ready.main(["--basic", "--mark"]), 1)
             self.assertEqual(ready.main([]), 0)
         self.assertEqual(ran, ["parts"])

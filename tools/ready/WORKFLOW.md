@@ -85,6 +85,10 @@ in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix w
 - `--basic` runs all but what needs a simulator (in rikimaps it builds Debug on from the last
   build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready
   too, labelled `done-basic`; a later full run adds `done-full`.
+- `--docs` is the run for a branch that changes Markdown alone: the branch part, then a fault for
+  any other file it changed, loading none of the repo's checks. Ending `Ready.`, its `--mark`
+  labels the PR `done-full`, since docs have nothing more to run. Without it a run finds docs
+  alone too and skips the parts.
 - Exit 2 names what is left for another machine. Without `gh`, pass `--request` the PR's JSON.
 - A whole run labels the PR `ready running`, then `ready`, `bug fixing` or, with checks left,
   `waiting for mac` off a Mac and `waiting for ci` on one. A marked PR that passes keeps no state.
