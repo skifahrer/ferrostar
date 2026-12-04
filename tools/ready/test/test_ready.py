@@ -924,6 +924,7 @@ class RunStateTests(unittest.TestCase):
         ran = []
         self.conflicts = [[], ["conflicts with origin/master in a.py"]]
         core.verdict = lambda report: int(bool(report.failed))
+
         def parts(*_, **__):
             ran.append("parts")
 
