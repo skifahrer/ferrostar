@@ -146,7 +146,7 @@ def main(argv=None):
     if labelled:
         states.move(labelled["number"], "ready running")
     if args.parts and merges(report, base, "still "):
-        check_parts(report, args.parts, changed, paths, custom, args.docs)
+        check_parts(report, args.parts, changed, paths, custom, docs=args.docs)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
     label = "done-basic" if args.basic else "done-full"
@@ -163,7 +163,7 @@ def main(argv=None):
     return status
 
 
-def check_parts(report, parts, changed, paths, custom, docs=False):
+def check_parts(report, parts, changed, paths, custom, *, docs=False):
     """The parts asked for, on what the branch changed; with `docs`, only that it changed docs alone."""
     if not changed:
         report.fail("changes", ["the branch changes nothing yet"])
