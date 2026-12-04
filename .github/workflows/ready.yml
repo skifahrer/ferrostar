@@ -19,8 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: read
-      # marking makes the draft ready and swaps its labels for `done-basic` or `done-full`
+      # marking makes the draft ready (GraphQL refuses that without contents: write)
+      # and swaps its labels for `done-basic` or `done-full`
+      contents: write
       pull-requests: write
       issues: write
     steps:
