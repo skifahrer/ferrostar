@@ -1,0 +1,55 @@
+name: ready
+
+# A cloud session cannot run every check: this runner runs ready again on each push
+# to a cloud PR, with the tools a cloud session lacks, and marks the PR when it passes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ready-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ready:
+    name: Ready, basic or docs
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'cloud')
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      # marking makes the draft ready (GraphQL refuses that without contents: write)
+      # and swaps its labels for `done-basic` or `done-full`
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # ready checks the branch by name and that it is pushed, so not the merge commit
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+      - name: Ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet origin "$BASE"
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          if [ -z "$files" ]; then
+            echo "::notice::only the booking commit so far: nothing to check"
+            exit 0
+          fi
+          if grep -qvE '\.md$' <<< "$files"; then mode=--basic; else mode=--docs; fi
+          # given the PR as JSON, ready leaves its labels to the session that owns it
+          gh api "repos/$REPO/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+          status=0
+          python3 tools/ready/ready.py "$mode" --mark --request "$RUNNER_TEMP/pr.json" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::notice::ready $mode passed all this runner can check; the rest needs a Mac, so it is not marked"
+            exit 0
+          fi
+          exit "$status"
