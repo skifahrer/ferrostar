@@ -924,7 +924,10 @@ class RunStateTests(unittest.TestCase):
         ran = []
         self.conflicts = [[], ["conflicts with origin/master in a.py"]]
         core.verdict = lambda report: int(bool(report.failed))
-        with mock.patch.object(ready, "check_parts", lambda *_: ran.append("parts")), mock.patch("builtins.print"):
+        def parts(*_, **__):
+            ran.append("parts")
+
+        with mock.patch.object(ready, "check_parts", parts), mock.patch("builtins.print"):
             self.assertEqual(ready.main(["--basic", "--mark"]), 1)
             self.assertEqual(ready.main([]), 0)
         self.assertEqual(ran, ["parts"])
