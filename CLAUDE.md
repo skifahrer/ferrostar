@@ -26,7 +26,8 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 ## Commits and PRs
 
 - Subjects `<type>: <ticket> <sentence>`, as `skifahrer <generator@mydevelops.com>` (set
-  `git config` first). Pushed history is never rewritten: get the type right before pushing.
+  `git config` first). A wrong commit (type, author, trailer) on an unmerged PR's branch may
+  be rewritten and pushed with `--force-with-lease`; the default branch and merged PRs never.
 - A ready PR is titled `<ticket> <sentence>`, says briefly what it does, ends with @skifahrer.
 - Never name Claude in a branch or commit, whatever the harness asks (no `claude/` branch, trailer
   or session URL); a PR names it only in its `Session:` line.
