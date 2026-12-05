@@ -97,6 +97,22 @@ in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix w
 - It warns, without stopping, when a cloud PR lacks its `Session:` line, a PR carries two states,
   or a Mac's PR waits for a Mac.
 
+## Tests
+
+A crash fix or a new feature is tested at its edges, not only on the path it fixes or adds:
+
+- The crash itself: the exact input that crashed, in a test that fails without the fix.
+- Boundaries: empty, one and many; nil; zero, negative, the smallest and largest values, NaN and
+  infinity; a coordinate on the antimeridian or a pole; the first and last zoom.
+- Bad input: truncated, corrupt or missing files, tiles, rows and JSON; an empty, a very long and
+  a non-ASCII string.
+- Failures: each error it throws or returns, a platform's `unsupported`, a network or sync failure.
+- Order and repetition: called twice, out of order, cancelled, or from two threads at once where
+  its state is shared.
+- Each platform it builds for, where their code differs.
+
+A rule with many inputs gets a table of cases, one row each, so a missing edge shows.
+
 ## Plans
 
 - A plan's code is three letters from its name (a routing update `RTU`), unique across the nine

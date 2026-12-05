@@ -37,16 +37,17 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 ## Tests and comments
 
 Every code change brings unit tests; one that shows on screen, UI tests too (run at night). A bug
-fix brings a test that fails without it and names the bug. Each test you add or change names your
-ticket (`// 1470 …`). Docs alone (`*.md`) run none. A repo lacking a tool gets it with the first
-change that needs it.
+fix brings a test that fails without it and names the bug. A crash fix or a new feature is tested
+at all its edges (`WORKFLOW.md`, Tests). Each test you add or change names your ticket
+(`// 1470 …`). Docs alone (`*.md`) run none. A repo lacking a tool gets it with the first change
+that needs it.
 
 Comment only why, where the code can't say it: under 90 characters, three lines at most; a
 docstring is one sentence; English. No history, examples, commented-out code or decorative
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `1a6ae6d453037cbb94ec83f5d1266deca47256b686f66bdc30effe21e57050a3`.
+its files: sha256 `db296e3a506c5e9e3adf8cd79305a66aa164fb247c4f0028a30698c3df449f04`.
 
 # Ferrostar
 
