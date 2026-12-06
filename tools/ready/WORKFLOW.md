@@ -64,6 +64,29 @@ beside the first; the place label stays where the PR was booked. It keeps the pa
 while it works and drops it once nothing is left; marking takes a forgotten `take me` off, and ready
 warns while one is on.
 
+## Other PRs
+
+Agents work side by side, so each keeps an eye on the others' PRs: when it starts, before each
+ready run, while it waits or is blocked, and at least every half hour of a long task.
+`tools/ready/ready.py --others` lists the open PRs of all nine repos with their state, and for
+this repo how many of the branch's files each changes too. Look for:
+
+- a PR that fixes what fails or blocks yours (a broken test, a check, a pin): wait for it, or build
+  on its branch, instead of fixing the same thing twice;
+- a PR changing the same files: merge the default branch in early, and say so in yours.
+
+## Merging what unblocks
+
+Only skifahrer merges, but for one case. When a PR fixes what blocks the others (as #4193 fixed
+the tests that held three runners until it was merged), the agent that sees it merge it once it is
+ready and labelled `done-full`, without waiting:
+
+    tools/ready/ready.py --merge-unblocking 4193 --because "it fixes the unit tests #4190, #4192 and #4197 wait on"
+
+It refuses a draft, a PR without `done-full`, one GitHub does not call mergeable, and an empty
+reason; it merges, then comments on the PR `Merged automatically because …`. Then the blocked PRs
+merge the default branch in and run ready again.
+
 ## Ready
 
 `tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks

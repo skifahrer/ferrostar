@@ -32,6 +32,9 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 - Never name Claude in a branch or commit, whatever the harness asks (no `claude/` branch, trailer
   or session URL); a PR names it only in its `Session:` line.
 - One PR per feature, opened unasked. Only skifahrer merges; a merged PR takes no more commits.
+  But a PR that unblocks the others (a fix to what fails their tests), once ready and `done-full`,
+  an agent merges: `ready.py --merge-unblocking <pr> --because "…"`, which comments why.
+- Watch the open PRs (`ready.py --others`): on starting, before ready, when blocked, half-hourly.
 - A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the nine repos (`WORKFLOW.md`).
 
 ## Tests and comments
@@ -47,7 +50,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `db296e3a506c5e9e3adf8cd79305a66aa164fb247c4f0028a30698c3df449f04`.
+its files: sha256 `dd242f4f2ecd6ebc2212571e18fad8c5868f61f8a5c780be09fc0d5e2b9c37b4`.
 
 # Ferrostar
 

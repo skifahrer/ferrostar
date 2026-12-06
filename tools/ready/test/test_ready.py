@@ -7,6 +7,7 @@ python3 tools/ready/test/test_ready.py
 import colorsys
 import hashlib
 import importlib
+import json
 import os
 import re
 import sys
@@ -21,6 +22,7 @@ core = importlib.import_module("core")
 ready = importlib.import_module("ready")
 states = importlib.import_module("states")
 pipeline = importlib.import_module("pipeline")
+others = importlib.import_module("others")
 
 BY = branch.AUTHOR
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
@@ -447,6 +449,7 @@ class SharedTests(unittest.TestCase):
             "build.py",
             "core.py",
             "lint.py",
+            "others.py",
             "pipeline.py",
             "ready.py",
             "states.py",
@@ -606,6 +609,79 @@ class MarkTests(unittest.TestCase):
         ready.shutil.which = lambda _name: None
         self.assertEqual(ready.mark({"number": 7, "isDraft": True}, "done-basic"), 0)
         self.assertEqual((self.asked, self.finished), ([], []))
+
+
+UNBLOCKING = {
+    "number": 4193,
+    "state": "open",
+    "draft": False,
+    "mergeable": True,
+    "labels": [{"name": "mac"}, {"name": "done-full"}],
+}
+
+
+class OthersTests(unittest.TestCase):
+    """4217 the open PRs of all nine repos, and a PR that unblocks them merged by an agent."""
+
+    def setUp(self):
+        self.asked = []
+        self.answers = {}
+        self.saved = core.run, others.shutil.which
+        others.shutil.which = lambda _name: "/usr/bin/gh"
+
+        def run(command, **_):
+            self.asked.append(command[2:])
+            path = next((part for part in command[2:] if part.startswith("repos/")), "")
+            return 0, json.dumps(self.answers.get(path, {}))
+
+        core.run = run
+
+    def tearDown(self):
+        core.run, others.shutil.which = self.saved
+
+    def test_every_one_of_the_nine_repos_is_listed(self):
+        self.assertEqual(len(others.REPOS), 9)
+        self.assertIn("blindspot-maps/maps-core", others.REPOS)
+        self.assertEqual(others.short(others.REPOS[1]), "maptiles")
+
+    def test_a_line_shows_the_state_the_marks_and_the_overlap(self):
+        pull = {"number": 7, "title": "It opens", "draft": True, "labels": [{"name": "mac"}, {"name": "coding"}]}
+        self.assertEqual(others.line(pull, 2), "  #7 [draft, coding, 2 of your files] It opens")
+        self.assertEqual(others.line({"number": 8, "title": "x", "labels": []}), "  #8 [no state] x")
+
+    def test_only_a_ready_done_full_mergeable_pr_with_a_reason_may_be_merged(self):
+        self.assertEqual(others.unblocking_faults(UNBLOCKING, "it fixes the tests #4190 waits on"), [])
+        for change, why in (
+            ({"draft": True}, "a draft"),
+            ({"labels": [{"name": "done-basic"}]}, "not `done-full`"),
+            ({"mergeable": None}, "mergeable"),
+            ({"state": "closed"}, "not open"),
+        ):
+            with self.subTest(why):
+                faults = others.unblocking_faults({**UNBLOCKING, **change}, "it fixes the tests")
+                self.assertEqual(len(faults), 1)
+                self.assertIn(why, faults[0])
+        self.assertEqual(len(others.unblocking_faults(UNBLOCKING, " ")), 1)
+
+    def test_a_merge_is_commented_with_its_reason(self):
+        self.answers["repos/{owner}/{repo}/pulls/4193"] = UNBLOCKING
+        self.assertEqual(others.merge_unblocking(4193, "it fixes the tests three runners wait on."), 0)
+        self.assertEqual(self.asked[1][:3], ["-X", "PUT", "repos/{owner}/{repo}/pulls/4193/merge"])
+        comment = self.asked[2]
+        self.assertEqual(comment[0], "repos/{owner}/{repo}/issues/4193/comments")
+        self.assertIn("Merged automatically because it fixes the tests three runners wait on.", comment[2])
+
+    def test_a_refused_merge_merges_and_comments_nothing(self):
+        self.answers["repos/{owner}/{repo}/pulls/4193"] = {**UNBLOCKING, "draft": True}
+        self.assertEqual(others.merge_unblocking(4193, "it fixes the tests"), 1)
+        self.assertEqual(len(self.asked), 1)
+
+    def test_the_flags_run_alone(self):
+        self.assertTrue(ready.parse(["--others"]).labelling)
+        self.assertEqual(ready.parse(["--merge-unblocking", "4193", "--because", "x"]).merge_unblocking, 4193)
+        for wrong in (["--others", "--mark"], ["--because", "x"], ["--others", "--lint"]):
+            with self.subTest(wrong), self.assertRaises(SystemExit):
+                ready.parse(wrong)
 
 
 class PipelineTests(unittest.TestCase):

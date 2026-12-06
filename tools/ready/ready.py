@@ -36,6 +36,7 @@ import branch
 import build
 import core
 import lint
+import others
 import pipeline
 import states
 import unit
@@ -60,6 +61,9 @@ def parse(argv):
     parser.add_argument("--paint", action="store_true", help="make or recolour every state, mark, place and flag label")
     parser.add_argument("--hand-over", action="store_true", help="label the unfinished pull request `take me`")
     parser.add_argument("--take-over", action="store_true", help="take `take me` off and show the continuation")
+    parser.add_argument("--others", action="store_true", help="list the open PRs of all nine repos")
+    parser.add_argument("--merge-unblocking", type=int, metavar="PR", help="merge a done-full PR the others wait on")
+    parser.add_argument("--because", default="", help="with --merge-unblocking, what it unblocks")
     args = parser.parse_args(argv)
     chosen = [part for part in core.PARTS if getattr(args, part)]
     args.whole = not args.branch and not chosen
@@ -70,9 +74,13 @@ def parse(argv):
         parser.error("--basic is every part but the simulator's: run it without --branch, --lint, --build or --unit")
     if args.docs and (args.basic or not args.whole):
         parser.error("--docs is the whole run for docs: run it without --basic, --branch, --lint, --build or --unit")
-    labelling = [bool(args.state), args.paint, args.hand_over, args.take_over]
+    labelling = [bool(args.state), args.paint, args.hand_over, args.take_over, args.others, bool(args.merge_unblocking)]
     if any(labelling) and (sum(labelling) > 1 or not args.whole or args.mark or args.basic or args.docs or args.list):
-        parser.error("--state, --paint, --hand-over and --take-over run alone: they label, they check nothing")
+        parser.error(
+            "--state, --paint, --hand-over, --take-over, --others and --merge-unblocking run alone: they check nothing"
+        )
+    if args.because and not args.merge_unblocking:
+        parser.error("--because goes with --merge-unblocking")
     args.labelling = any(labelling)
     return args
 
@@ -101,10 +109,20 @@ def numbered(number):
     return json.loads(output) if status == 0 and output.strip() else {"number": number}
 
 
+def repo_name():
+    """This checkout's `owner/repo`, as gh reads it from the remote."""
+    status, output = states.gh("repos/{owner}/{repo}", "--jq", ".full_name") if shutil.which("gh") else (1, "")
+    return output.strip() if status == 0 else None
+
+
 def label_state(args):
     """`--state` moves this branch's pull request, or `--pr`; `--paint` colours; the rest hand it on."""
     if args.paint:
         return states.paint_all()
+    if args.others:
+        return others.others(branch.changed_paths(branch.default_branch()), here=repo_name())
+    if args.merge_unblocking:
+        return others.merge_unblocking(args.merge_unblocking, args.because)
     if args.pr:
         # only a hand-over or a take-over reads the description
         request = numbered(args.pr) if args.hand_over or args.take_over else {"number": args.pr}
