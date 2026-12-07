@@ -90,13 +90,18 @@ merge the default branch in and run ready again.
 ## Ready
 
 `tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
-in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
+in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names. A
+fault in the branch's checks (the title's ticket, the description, an unpushed commit) stops the
+run before the parts, so it costs seconds, not the minutes of a lint or build.
 
 - First of all it fetches the default branch and stops on a merge conflict with it, naming the
   files; it asks again before the lint, build and unit parts, in case it moved meanwhile, and
   before a long check that asks (`merges_first`, or `core.still_merges` in a repo's own part:
   rikimaps' Release build, after the clean build's minutes). Merge
   `origin/<default>` in (never rebase), fix, push and run again.
+- After each of those merge checks it reads the free disk: a full run on a Mac outside CI stops
+  under 15 GB free, since a full disk fails the clean or Release build midway. Free old `.build`
+  trees, DerivedData and simulators, then run again; `--basic`, Linux and CI need no minimum.
 - Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
   fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
 - Watch a run instead of waiting on it blind: start it in the background and look every minute

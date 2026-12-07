@@ -2,8 +2,9 @@
 """The one command before a pull request is marked ready: every local check, in order.
 
 Everything in tools/ready/ but custom/ is the same in all nine repos (CLAUDE.md, shared rules).
-A merge conflict with the default branch stops it first, again before the parts and before
-a check that asks (`merges_first`, or `core.still_merges` in a repo's own part, as a Release build).
+A merge conflict with the default branch, or under 15 GB free for a full run on a Mac, stops it
+first, again before the parts and before a check that asks (`merges_first`, or
+`core.still_merges` in a repo's own part, as a Release build).
 It checks the branch, its commits and the pull request's words, then the repo's own checks from
 custom/checks.py for what the branch changed, part by part: lint, build, unit. Docs alone run
 nothing, and a `workflow/` or `action/` branch only its pipeline's validation (pipeline.py). A check
@@ -153,7 +154,7 @@ def main(argv=None):
     core.BASIC = args.basic
     report = start_report(args)
     base = branch.default_branch()
-    # 4061 a conflict stops the run before anything else, and again before the parts
+    # 4061 a conflict stops the run before anything else, and again before the parts; 4282 so does a full disk
     core.MERGE_GUARD = lambda guarded: merges(guarded, base, "still ")
     if not args.list and not merges(report, base):
         return core.verdict(report) if args.whole else part_verdict(report, args)
@@ -170,7 +171,10 @@ def main(argv=None):
     labelled = request if args.whole and not args.request else None
     if labelled:
         states.move(labelled["number"], "ready running")
-    if args.parts and merges(report, base, "still "):
+    # 4282 a fault in the branch or the PR's words is quick to fix, so no minutes go into the parts
+    if args.parts and report.failed:
+        report.fail(", ".join(args.parts), ["not started: fix the branch's faults above first, they are quick"])
+    elif args.parts and merges(report, base, "still "):
         check_parts(report, args.parts, changed, paths, custom, docs=args.docs)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
@@ -217,10 +221,13 @@ def check_parts(report, parts, changed, paths, custom, *, docs=False):
 
 
 def merges(report, base, again=""):
-    """Whether HEAD merges into the default branch; a conflict is a fault that stops the run."""
+    """Whether HEAD merges into the default branch and the disk has room; either fault stops the run."""
     faults = branch.merge_faults(base)
     report.judge(f"{again}merges into {base}", faults)
-    return not faults
+    free = core.free_bytes()
+    room = core.disk_faults(free)
+    report.judge(f"{again}free disk", room, f"{free / 1024**3:.0f} GB")
+    return not faults and not room
 
 
 def mark(request, label):
