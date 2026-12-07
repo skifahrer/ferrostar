@@ -104,6 +104,11 @@ in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix w
   growing. A step ready says takes long (a build) may be quiet for minutes while its log grows; one
   whose process and log have both stood still for five minutes is stuck: stop it, find out why
   from its log, fix that, and run again. Never leave a stuck run to its limit.
+- Each check is numbered as it ends, and a whole run keeps what passed in
+  `.build/ready/progress.json` as it goes. `--resume` (with the same `--basic` or `--docs`) skips
+  the checks of the parts that passed, so a broken or stopped run goes on from where it broke; the
+  branch's checks and the merges run again, being quick and changed by a fix. It warns when the
+  skipped checks passed on another commit.
 - Ends `Ready.`: mark the PR ready with `--mark`, labelled `done-full`, without waiting for CI.
 - `--basic` runs all but what needs a simulator (in rikimaps it builds Debug on from the last
   build, leaving Release to the full run). Ending `Basic ready.`, its `--mark` marks the PR ready

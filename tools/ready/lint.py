@@ -20,7 +20,7 @@ def self_tests():
 
 def check_self(report, paths):
     """3843 a change to ready is held to ready's tests before it judges anything else."""
-    if not any(path.startswith("tools/ready/") for path in paths):
+    if not any(path.startswith("tools/ready/") for path in paths) or report.done("ready's tests"):
         return
     failed = []
     for test in self_tests():

@@ -3,6 +3,7 @@
 import contextlib
 import fnmatch
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -16,6 +17,8 @@ from dataclasses import dataclass
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LOGS = os.path.join(ROOT, ".build", "ready")
+# 4275 what a whole run passed so far, kept as it goes so a broken run can be resumed
+PROGRESS = os.path.join(LOGS, "progress.json")
 COMMAND = "tools/ready/ready.py"
 # READY_PLATFORM=linux tries the Linux run on a Mac.
 PLATFORM = os.environ.get("READY_PLATFORM", sys.platform)
@@ -150,11 +153,18 @@ def git(*arguments):
 
 
 class Report:
-    def __init__(self, clock=time.monotonic):
+    """The checks' verdicts, each numbered in the order it came; `resumed` names those to skip."""
+
+    def __init__(self, clock=time.monotonic, resumed=(), keep=None):
         self.failed = []
         self.left = []
         self.spared = []
         self.warned = []
+        self.passes = []
+        self.skipped = []
+        self.resumed = list(resumed)
+        self.keep = keep
+        self.number = 0
         self.clock = clock
         self.started = self.last = clock()
 
@@ -164,19 +174,36 @@ class Report:
         spent, self.last = now - self.last, now
         return f" ({took(spent)})" if spent >= 1 else ""
 
+    def numbered(self, mark, what):
+        self.number += 1
+        return f"{mark} {self.number}. {what}"
+
     def passed(self, what, note=""):
-        print(f"✔ {what}" + (f": {note}" if note else "") + self.spent(), flush=True)
+        self.passes.append(what)
+        print(self.numbered("✔", what) + (f": {note}" if note else "") + self.spent(), flush=True)
+        if self.keep:
+            self.keep(self)
+
+    def done(self, what):
+        """4275 whether a resumed run skips `what`, which passed in the run it resumes."""
+        if what not in self.resumed:
+            return False
+        self.skipped.append(what)
+        self.passed(what, "passed in the run resumed, skipped")
+        return True
 
     def fail(self, what, faults):
         self.failed.append(what)
-        print(f"✘ {what}" + self.spent(), flush=True)
+        print(self.numbered("✘", what) + self.spent(), flush=True)
         for fault in faults:
             print(f"    {fault}")
+        if self.keep:
+            self.keep(self)
 
     def leave(self, what, why):
         """A check this machine cannot run; the branch waits for one that can."""
         self.left.append(what)
-        print(f"… {what}: {why}", flush=True)
+        print(self.numbered("…", what) + f": {why}", flush=True)
 
     def warn(self, what, why):
         """3955 something to set right that does not stop the branch being ready."""
@@ -186,7 +213,7 @@ class Report:
     def spare(self, what):
         """A check a basic run leaves to the full one: neither passed nor waiting on a machine."""
         self.spared.append(what)
-        print(f"· {what}: the full ready runs it", flush=True)
+        print(self.numbered("·", what) + ": the full ready runs it", flush=True)
 
     def total(self):
         return took(self.clock() - self.started)
@@ -198,11 +225,40 @@ class Report:
             self.passed(what, note)
 
 
+def progress_of(head, flags):
+    """A keeper for Report that writes what passed, on which commit and with which flags."""
+
+    def keep(report):
+        os.makedirs(os.path.dirname(PROGRESS), exist_ok=True)
+        with open(PROGRESS, "w") as file:
+            carried = [what for what in report.resumed if what not in report.passes + report.failed]
+            passed = list(dict.fromkeys(what for what in report.passes + carried if what not in report.failed))
+            json.dump({"head": head, "flags": flags, "passed": passed}, file)
+
+    return keep
+
+
+def resumable(head, flags):
+    """(the checks to skip, why none or what to mind): from the run before, with the same flags."""
+    try:
+        with open(PROGRESS) as file:
+            before = json.load(file)
+    except (OSError, ValueError):
+        return [], "no run before to resume: every check runs"
+    if not isinstance(before, dict) or not isinstance(before.get("passed"), list):
+        return [], "no run before to resume: every check runs"
+    if before.get("flags") != flags:
+        return [], f"the run before had other flags ({' '.join(before.get('flags') or []) or 'none'}): every check runs"
+    if before.get("head") != head:
+        return before["passed"], f"the checks skipped passed on {str(before.get('head'))[:7]}, not on HEAD"
+    return before["passed"], ""
+
+
 def run_checks(report, paths, checks):
     """Each check the paths reach, in order; one that `waits` starts only when nothing failed."""
     for check in checks:
         reached = covered(check, paths)
-        if not reached:
+        if not reached or report.done(check.name):
             continue
         if check.simulator and BASIC:
             report.spare(check.name)

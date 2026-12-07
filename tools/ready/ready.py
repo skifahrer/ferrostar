@@ -13,6 +13,7 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py --mark             # the same, then `gh pr ready` and the label `done-full`
     tools/ready/ready.py --basic --mark     # all but what needs a simulator, and `done-basic`
     tools/ready/ready.py --docs --mark      # Markdown alone: the branch part, and `done-full`
+    tools/ready/ready.py --resume           # after a broken run: skip the checks it passed, run the rest
     tools/ready/ready.py --lint --unit      # only those parts: never Ready, a quicker look
     tools/ready/ready.py --list             # which checks the branch's changes would run
     tools/ready/ready.py --request pr.json  # without gh: the pull request as `gh pr view --json` gives it
@@ -22,7 +23,9 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py --take-over        # `take me` off, and the Continuation paragraph shown
 
 Exit 2: everything this machine can run passed, and what is left is named. Logs are in
-.build/ready/. A whole run labels the pull request `ready running`, then `ready`, `bug fixing` or
+.build/ready/. Each check is numbered; a whole run keeps what passed in .build/ready/progress.json,
+and `--resume` skips those checks of the parts, while the branch's and the merges' run again.
+A whole run labels the pull request `ready running`, then `ready`, `bug fixing` or
 `waiting for mac` (`waiting for ci` on a Mac) by how it ended; `--mark` swaps the state for `done-basic` or `done-full`.
 """
 
@@ -53,6 +56,7 @@ def parse(argv):
     parser.add_argument("--basic", action="store_true", help="every part but the checks that need a simulator")
     parser.add_argument("--docs", action="store_true", help="a change to Markdown alone: any other file fails")
     parser.add_argument("--mark", action="store_true", help="mark the pull request ready when all passed")
+    parser.add_argument("--resume", action="store_true", help="skip the checks the whole run before passed")
     parser.add_argument("--request", help=f"the pull request as `gh pr view --json {branch.REQUEST_FIELDS}` gives it")
     parser.add_argument("--state", choices=states.NAMES, help="label the pull request with this state, and only it")
     parser.add_argument(
@@ -72,10 +76,13 @@ def parse(argv):
         parser.error("--mark needs every part: run it without --branch, --lint, --build or --unit")
     if args.basic and not args.whole:
         parser.error("--basic is every part but the simulator's: run it without --branch, --lint, --build or --unit")
+    if args.resume and (not args.whole or args.list):
+        parser.error("--resume goes on a whole run: run it without --branch, --lint, --build, --unit or --list")
     if args.docs and (args.basic or not args.whole):
         parser.error("--docs is the whole run for docs: run it without --basic, --branch, --lint, --build or --unit")
     labelling = [bool(args.state), args.paint, args.hand_over, args.take_over, args.others, bool(args.merge_unblocking)]
-    if any(labelling) and (sum(labelling) > 1 or not args.whole or args.mark or args.basic or args.docs or args.list):
+    checking = args.mark or args.basic or args.docs or args.list or args.resume
+    if any(labelling) and (sum(labelling) > 1 or not args.whole or checking):
         parser.error(
             "--state, --paint, --hand-over, --take-over, --others and --merge-unblocking run alone: they check nothing"
         )
@@ -144,7 +151,7 @@ def main(argv=None):
     if args.labelling:
         return label_state(args)
     core.BASIC = args.basic
-    report = core.Report()
+    report = start_report(args)
     base = branch.default_branch()
     # 4061 a conflict stops the run before anything else, and again before the parts
     core.MERGE_GUARD = lambda guarded: merges(guarded, base, "still ")
@@ -179,6 +186,19 @@ def main(argv=None):
         flag = " --basic" * args.basic + " --docs" * args.docs
         print(f"Mark it: {core.COMMAND}{flag} --mark, which labels it `{label}`")
     return status
+
+
+def start_report(args):
+    """4275 a whole run keeps what passes as it goes, and `--resume` skips what the one before passed."""
+    if not args.whole or args.list:
+        return core.Report()
+    head, flags = core.git("rev-parse", "HEAD"), ["--basic"] * args.basic + ["--docs"] * args.docs
+    resumed, why = core.resumable(head, flags) if args.resume else ([], "")
+    report = core.Report(resumed=resumed, keep=core.progress_of(head, flags))
+    report.keep(report)
+    if why:
+        report.warn("resume", why)
+    return report
 
 
 def check_parts(report, parts, changed, paths, custom, *, docs=False):
