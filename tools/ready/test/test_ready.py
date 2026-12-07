@@ -30,6 +30,7 @@ SCRATCH = tempfile.TemporaryDirectory()
 core.PROGRESS = os.path.join(SCRATCH.name, "progress.json")
 
 BY = branch.AUTHOR
+GB = 1024**3
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
 
 
@@ -390,12 +391,36 @@ class MergeGuardTests(unittest.TestCase):
         with (
             mock.patch.object(branch, "default_branch", lambda: "main"),
             mock.patch.object(branch, "merge_faults", lambda base: [f"conflicts with origin/{base}"]),
+            mock.patch.object(core, "free_bytes", lambda: 100 * GB),
             mock.patch("builtins.print"),
         ):
             self.assertEqual(ready.main(["--lint"]), 1)
             report = core.Report()
             self.assertFalse(core.still_merges(report))
         self.assertEqual(report.failed, ["still merges into main"])
+
+
+class DiskTests(unittest.TestCase):
+    """4282 a full run on a Mac needs 15 GB free; any other run needs no minimum."""
+
+    def test_a_full_run_on_a_mac_needs_15_gb(self):
+        self.assertEqual(core.disk_faults(15 * GB, "darwin", basic=False, ci=False), [])
+        faults = core.disk_faults(14.5 * GB, "darwin", basic=False, ci=False)
+        self.assertEqual(faults[0], "14.5 GB free, a full run on a Mac needs 15 GB")
+
+    def test_other_runs_need_no_minimum(self):
+        for platform, basic, ci in (("darwin", True, False), ("darwin", False, True), ("linux", False, False)):
+            with self.subTest(platform=platform, basic=basic, ci=ci):
+                self.assertEqual(core.disk_faults(1 * GB, platform, basic=basic, ci=ci), [])
+
+    def test_it_reads_the_flags_ready_set(self):
+        with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", True):
+            self.assertEqual(core.disk_faults(1 * GB, ci=False), [])
+        with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", False):
+            self.assertEqual(len(core.disk_faults(1 * GB, ci=False)), 2)
+
+    def test_free_bytes_reads_the_repo_s_disk(self):
+        self.assertGreater(core.free_bytes(), 0)
 
 
 class TimingTests(unittest.TestCase):
@@ -737,6 +762,9 @@ class PipelineTests(unittest.TestCase):
         ready.PARTS = {part: mock.Mock(check=lambda *_, part=part: ran_parts.append(part)) for part in core.PARTS}
         merging = mock.patch.object(branch, "merge_faults", lambda _base: [])
         merging.start()
+        roomy = mock.patch.object(core, "free_bytes", lambda: 100 * GB)
+        roomy.start()
+        self.addCleanup(roomy.stop)
         try:
             self.assertEqual(ready.main([]), 0)
             listed = ready.listing([".github/workflows/ci.yml"], None, "workflow/nightly")
@@ -1090,6 +1118,10 @@ class RunStateTests(unittest.TestCase):
         )
         self.merging.start()
         self.addCleanup(self.merging.stop)
+        self.free = [100 * GB]
+        roomy = mock.patch.object(core, "free_bytes", lambda: self.free.pop(0) if len(self.free) > 1 else self.free[0])
+        roomy.start()
+        self.addCleanup(roomy.stop)
 
     def tearDown(self):
         (
@@ -1152,6 +1184,48 @@ class RunStateTests(unittest.TestCase):
             self.assertEqual(ready.main([]), 0)
         self.assertEqual(ran, ["parts"])
         self.assertEqual(self.moves[:2], [(7, "ready running"), (7, "bug fixing")])
+
+    # 4282 free disk is judged after each merge check, the first and the one before the parts
+    def test_free_disk_follows_each_merge_check(self):
+        judged = []
+        core.verdict = lambda report: int(bool(report.failed))
+        with (
+            mock.patch.object(core.Report, "judge", lambda _self, what, *_a: judged.append(what)),
+            mock.patch.object(ready, "check_parts", lambda *_a, **_k: None),
+        ):
+            ready.main([])
+        self.assertEqual(judged, ["merges into master", "free disk", "still merges into master", "still free disk"])
+
+    # 4282 a full Mac run with too little disk stops first: nothing is checked or labelled
+    def test_a_full_disk_stops_the_run_first(self):
+        ran = []
+        self.free = [3 * GB]
+        core.verdict = lambda report: int(bool(report.failed))
+        with (
+            mock.patch.object(core, "PLATFORM", "darwin"),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}),
+            mock.patch.object(branch, "check", lambda *_: ran.append("branch")),
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(ready.main(["--mark"]), 1)
+            # 4282 the same disk is room enough for a basic run
+            self.assertEqual(ready.main(["--basic"]), 0)
+        self.assertEqual(ran, ["branch"])
+
+    # 4282 the disk filled during the branch checks: the parts do not start
+    def test_a_full_disk_before_the_parts_stops_them(self):
+        ran = []
+        self.free = [100 * GB, 3 * GB]
+        core.verdict = lambda report: int(bool(report.failed))
+        with (
+            mock.patch.object(core, "PLATFORM", "darwin"),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}),
+            mock.patch.object(ready, "check_parts", lambda *_a, **_k: ran.append("parts")),
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(ready.main([]), 1)
+        self.assertEqual(ran, [])
+        self.assertEqual(self.moves[-1], (7, "bug fixing"))
 
     def test_marking_leaves_the_mark_instead(self):
         self.assertEqual(ready.main(["--basic", "--mark"]), 0)

@@ -29,6 +29,8 @@ PARTS = ("lint", "build", "unit")
 BASIC = False
 # 4066 ready sets it to ask again whether the branch merges: before a Release build, say
 MERGE_GUARD = None
+# 4282 a full run on a Mac builds clean and in Release, and a full disk fails it midway
+FULL_RUN_FREE_GB = 15
 
 
 @dataclass
@@ -53,8 +55,26 @@ class Check:
     merges_first: bool = False
 
 
+def disk_faults(free_bytes, platform=None, basic=None, ci=None):
+    """Too little free disk for a full run on a Mac outside CI; any other run needs no minimum."""
+    platform = platform or PLATFORM
+    basic = BASIC if basic is None else basic
+    ci = os.environ.get("GITHUB_ACTIONS") == "true" if ci is None else ci
+    free = free_bytes / 1024**3
+    if platform != "darwin" or basic or ci or free >= FULL_RUN_FREE_GB:
+        return []
+    return [
+        f"{free:.1f} GB free, a full run on a Mac needs {FULL_RUN_FREE_GB} GB",
+        "free disk (old .build trees, DerivedData, simulators) and run again",
+    ]
+
+
+def free_bytes():
+    return shutil.disk_usage(ROOT).free
+
+
 def still_merges(report):
-    """Whether the branch still merges into the default branch, asked before a long step."""
+    """Whether the branch still merges and the disk still has room, asked before a long step."""
     return MERGE_GUARD(report) if MERGE_GUARD else True
 
 
