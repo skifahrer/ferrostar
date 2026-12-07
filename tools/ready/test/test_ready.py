@@ -7,6 +7,7 @@ python3 tools/ready/test/test_ready.py
 import colorsys
 import hashlib
 import importlib
+import io
 import json
 import os
 import re
@@ -23,6 +24,10 @@ ready = importlib.import_module("ready")
 states = importlib.import_module("states")
 pipeline = importlib.import_module("pipeline")
 others = importlib.import_module("others")
+
+# 4275 a whole run keeps its progress; the tests' runs keep theirs away from the real one
+SCRATCH = tempfile.TemporaryDirectory()
+core.PROGRESS = os.path.join(SCRATCH.name, "progress.json")
 
 BY = branch.AUTHOR
 GOOD_BODY = "Before ready: tools/ready.py --mark\n\nOpens the store in memory.\n\n@skifahrer\n"
@@ -913,6 +918,144 @@ class StateTests(unittest.TestCase):
         self.assertEqual(states.state_warnings(["cloud", "waiting for mac"], "cloud"), [])
         # 4055 a PR still for taking is named
         self.assertEqual(len(states.state_warnings(["cloud", "coding", "take me"], "cloud")), 1)
+
+
+class NumberTests(unittest.TestCase):
+    """4275 each check is numbered in the order it came; a warning is no check."""
+
+    def test_4275_every_verdict_takes_the_next_number(self):
+        report = core.Report()
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
+            report.passed("branch", "lint/x")
+            report.warn("pull request's words", "no Session line")
+            report.fail("commits", ["a fault"])
+            report.leave("unit tests", "on a Mac")
+            report.spare("release build")
+            report.judge("CLAUDE.md size", [])
+        lines = [line for line in shown.getvalue().splitlines() if not line.startswith("    ")]
+        self.assertEqual(
+            lines,
+            [
+                "✔ 1. branch: lint/x",
+                "! pull request's words: no Session line",
+                "✘ 2. commits",
+                "… 3. unit tests: on a Mac",
+                "· 4. release build: the full ready runs it",
+                "✔ 5. CLAUDE.md size",
+            ],
+        )
+
+
+class ResumeTests(unittest.TestCase):
+    """4275 a broken run is resumed: the checks it passed are skipped, the rest run."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        patch = mock.patch.object(core, "PROGRESS", os.path.join(self.folder.name, "ready", "progress.json"))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.out = mock.patch("sys.stdout", new_callable=io.StringIO)
+        self.shown = self.out.start()
+        self.addCleanup(self.out.stop)
+
+    def kept(self):
+        with open(core.PROGRESS) as file:
+            return json.load(file)
+
+    def test_4275_without_resume_nothing_is_skipped(self):
+        report = core.Report()
+        self.assertFalse(report.done("lint"))
+        self.assertEqual((report.number, report.passes), (0, []))
+
+    def test_4275_a_resumed_check_is_numbered_and_named_skipped(self):
+        report = core.Report(resumed=["lint"])
+        report.passed("branch")
+        self.assertTrue(report.done("lint"))
+        self.assertFalse(report.done("unit tests"))
+        self.assertIn("✔ 2. lint: passed in the run resumed, skipped", self.shown.getvalue())
+        self.assertEqual((report.passes, report.skipped), (["branch", "lint"], ["lint"]))
+
+    def test_4275_each_pass_is_kept_as_it_comes(self):
+        report = core.Report(keep=core.progress_of("abc", ["--basic"]))
+        report.passed("branch")
+        self.assertEqual(self.kept(), {"head": "abc", "flags": ["--basic"], "passed": ["branch"]})
+        report.fail("lint", ["x"])
+        report.passed("build")
+        self.assertEqual(self.kept()["passed"], ["branch", "build"])
+
+    def test_4275_a_resumed_run_that_breaks_again_keeps_what_it_did_not_reach(self):
+        report = core.Report(resumed=["lint", "build", "unit tests"], keep=core.progress_of("abc", []))
+        report.done("lint")
+        report.fail("build", ["broke"])
+        self.assertEqual(self.kept()["passed"], ["lint", "unit tests"])
+
+    def test_4275_what_a_run_resumes(self):
+        cases = [
+            ("no file", None, "abc", ([], "no run before")),
+            ("not json", "{", "abc", ([], "no run before")),
+            ("not a record", "[1]", "abc", ([], "no run before")),
+            ("no list", '{"passed": "lint"}', "abc", ([], "no run before")),
+            ("other flags", '{"head": "abc", "flags": ["--basic"], "passed": ["lint"]}', "abc", ([], "other flags")),
+            ("same commit", '{"head": "abc", "flags": [], "passed": ["lint"]}', "abc", (["lint"], "")),
+            ("other commit", '{"head": "abc1234", "flags": [], "passed": ["lint"]}', "def", (["lint"], "abc1234")),
+            ("empty", '{"head": "abc", "flags": [], "passed": []}', "abc", ([], "")),
+        ]
+        for name, text, head, (passed, why) in cases:
+            with self.subTest(name):
+                if os.path.exists(core.PROGRESS):
+                    os.remove(core.PROGRESS)
+                if text is not None:
+                    os.makedirs(os.path.dirname(core.PROGRESS), exist_ok=True)
+                    with open(core.PROGRESS, "w") as file:
+                        file.write(text)
+                got, said = core.resumable(head, [])
+                self.assertEqual(got, passed)
+                if why:
+                    self.assertIn(why, said)
+                else:
+                    self.assertEqual(said, "")
+
+    def test_4275_a_resumed_check_of_a_part_is_not_run(self):
+        ran = []
+        checks = [core.Check("lint", ["lint"]), core.Check("format", ["format"])]
+        with mock.patch.object(core, "run", lambda command, **_kw: ran.append(command[0]) or (0, "")):
+            report = core.Report(resumed=["lint"])
+            core.run_checks(report, ["a.py"], checks)
+        self.assertEqual((ran, report.skipped, report.failed), (["format"], ["lint"], []))
+
+    def test_4275_ready_s_own_tests_are_skipped_once_passed(self):
+        lint = importlib.import_module("lint")
+        with mock.patch.object(core, "run", lambda *_a, **_kw: self.fail("ran")):
+            report = core.Report(resumed=["ready's tests"])
+            lint.check_self(report, ["tools/ready/core.py"])
+        self.assertEqual(report.skipped, ["ready's tests"])
+
+    def test_4275_resume_goes_on_a_whole_run_only(self):
+        self.assertTrue(ready.parse(["--resume"]).resume)
+        self.assertTrue(ready.parse(["--resume", "--basic", "--mark"]).resume)
+        for other in (["--lint"], ["--branch"], ["--list"], ["--state", "coding"], ["--others"]):
+            with self.subTest(other), self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                ready.parse(["--resume", *other])
+
+    def test_4275_a_whole_run_starts_its_progress_over_and_resume_reads_it(self):
+        with mock.patch.object(core, "git", lambda *_a: "abc"):
+            report = ready.start_report(ready.parse([]))
+            report.passed("lint")
+            self.assertEqual(ready.start_report(ready.parse([])).resumed, [])
+            self.assertEqual(self.kept()["passed"], [])
+            again = ready.start_report(ready.parse([]))
+            again.passed("lint")
+            again.passed("lint")
+            resumed = ready.start_report(ready.parse(["--resume"]))
+            self.assertEqual(resumed.resumed, ["lint"])
+            self.assertEqual(ready.start_report(ready.parse(["--resume", "--basic"])).resumed, [])
+            self.assertIn("other flags", self.shown.getvalue())
+
+    def test_4275_a_part_alone_keeps_no_progress(self):
+        report = ready.start_report(ready.parse(["--lint"]))
+        report.passed("lint")
+        self.assertFalse(os.path.exists(core.PROGRESS))
 
 
 class RunStateTests(unittest.TestCase):
