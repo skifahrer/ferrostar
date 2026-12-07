@@ -1196,6 +1196,26 @@ class RunStateTests(unittest.TestCase):
             ready.main([])
         self.assertEqual(judged, ["merges into master", "free disk", "still merges into master", "still free disk"])
 
+    # 4282 a PR title without its ticket stops the run before the parts, not after their minutes
+    def test_a_branch_fault_starts_no_part(self):
+        ran = []
+        core.verdict = lambda report: int(bool(report.failed))
+
+        def checked(report, *_):
+            report.fail("pull request's words", ["the title must be `7 <sentence>`"])
+            return {"number": 7, "draft": True, "labels": self.labels}
+
+        with (
+            mock.patch.object(branch, "check", checked),
+            mock.patch.object(ready, "check_parts", lambda *_a, **_k: ran.append("parts")),
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(ready.main(["--basic", "--mark"]), 1)
+            self.assertEqual((ran, self.moves[-1]), ([], (7, "bug fixing")))
+            # 4282 a part run alone checks no branch, so nothing stops it
+            ready.main(["--lint"])
+        self.assertEqual(ran, ["parts"])
+
     # 4282 a full Mac run with too little disk stops first: nothing is checked or labelled
     def test_a_full_disk_stops_the_run_first(self):
         ran = []

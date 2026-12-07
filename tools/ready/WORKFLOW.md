@@ -90,7 +90,9 @@ merge the default branch in and run ready again.
 ## Ready
 
 `tools/ready/ready.py` checks the branch, its commits and the PR's words, then the repo's own checks
-in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names.
+in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix what it names. A
+fault in the branch's checks (the title's ticket, the description, an unpushed commit) stops the
+run before the parts, so it costs seconds, not the minutes of a lint or build.
 
 - First of all it fetches the default branch and stops on a merge conflict with it, naming the
   files; it asks again before the lint, build and unit parts, in case it moved meanwhile, and

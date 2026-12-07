@@ -171,7 +171,10 @@ def main(argv=None):
     labelled = request if args.whole and not args.request else None
     if labelled:
         states.move(labelled["number"], "ready running")
-    if args.parts and merges(report, base, "still "):
+    # 4282 a fault in the branch or the PR's words is quick to fix, so no minutes go into the parts
+    if args.parts and report.failed:
+        report.fail(", ".join(args.parts), ["not started: fix the branch's faults above first, they are quick"])
+    elif args.parts and merges(report, base, "still "):
         check_parts(report, args.parts, changed, paths, custom, docs=args.docs)
 
     status = core.verdict(report) if args.whole else part_verdict(report, args)
