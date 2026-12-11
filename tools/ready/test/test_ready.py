@@ -419,6 +419,38 @@ class DiskTests(unittest.TestCase):
         with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", False):
             self.assertEqual(len(core.disk_faults(1 * GB, ci=False)), 2)
 
+    # under 20 GB a full run on a Mac goes on, but tells the user to free disk
+    def test_a_full_run_on_a_mac_warns_under_20_gb(self):
+        for free, warned in ((14.9, False), (15, True), (19.9, True), (20, False), (200, False)):
+            with self.subTest(free=free):
+                warnings = core.disk_warnings(free * GB, "darwin", basic=False, ci=False)
+                self.assertEqual(bool(warnings), warned)
+        warning = core.disk_warnings(17.25 * GB, "darwin", basic=False, ci=False)[0]
+        self.assertTrue(warning.startswith("17.2 GB free, under 20 GB: tell the user to free disk"))
+
+    # a basic run, CI and Linux have less disk still, so neither the warning nor the stop applies
+    def test_other_runs_are_not_warned(self):
+        for platform, basic, ci in (("darwin", True, False), ("darwin", False, True), ("linux", False, False)):
+            with self.subTest(platform=platform, basic=basic, ci=ci):
+                self.assertEqual(core.disk_warnings(16 * GB, platform, basic=basic, ci=ci), [])
+        with mock.patch.object(core, "PLATFORM", "darwin"), mock.patch.object(core, "BASIC", True):
+            self.assertEqual(core.disk_warnings(16 * GB, ci=False), [])
+
+    # ready warns once, at its first look at the disk, and runs on
+    def test_ready_warns_once_and_goes_on(self):
+        with (
+            mock.patch.object(branch, "merge_faults", lambda _base: []),
+            mock.patch.object(core, "free_bytes", lambda: 16 * GB),
+            mock.patch.object(core, "PLATFORM", "darwin"),
+            mock.patch.object(core, "BASIC", False),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}),
+            mock.patch("builtins.print"),
+        ):
+            report = core.Report()
+            self.assertTrue(ready.merges(report, "master"))
+            self.assertTrue(ready.merges(report, "master", "still "))
+        self.assertEqual((report.warned, report.failed), (["free disk"], []))
+
     def test_free_bytes_reads_the_repo_s_disk(self):
         self.assertGreater(core.free_bytes(), 0)
 
@@ -784,8 +816,15 @@ class StateTests(unittest.TestCase):
         self.saved = core.run, states.shutil.which
         states.shutil.which = lambda _name: "/usr/bin/gh"
 
+        self.draft = "true"
+        self.undone = 0
+
         def run(command, **_):
             self.asked.append(command[2:])
+            if command[1:3] == ["pr", "ready"]:
+                return self.undone, ""
+            if command[2:3] == ["repos/{owner}/{repo}/pulls/7"]:
+                return 0, self.draft
             listing = command[2:3] == ["repos/{owner}/{repo}/issues/7/labels"] and "--jq" in command
             return 0, "\n".join(self.labels) if listing else ""
 
@@ -887,10 +926,66 @@ class StateTests(unittest.TestCase):
 
     # 3955 moving takes the state before off and leaves cloud, mac and the marks
     def test_a_move_takes_the_state_before_off(self):
-        self.labels = ["cloud", "booked", "investigating", "done-basic"]
+        self.labels = ["cloud", "ready running", "testing", "done-basic"]
+        self.assertEqual(states.move(7, "waiting for ci"), 0)
+        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=waiting for ci"], self.asked)
+        self.assertEqual(self.deleted(), ["ready%20running", "testing"])
+
+    # coding or fixing again takes the marks off a done PR, so it reads as not done
+    def test_working_again_takes_the_marks_off(self):
+        for state in states.WORKING:
+            with self.subTest(state=state):
+                self.asked = []
+                self.labels = ["cloud", "ready", "done-basic", "done-full", "take me"]
+                self.assertEqual(states.move(7, state), 0)
+                self.assertEqual(self.deleted(), ["ready", "done-basic", "done-full"])
+
+    # a PR worked on again is a draft again, so it cannot be merged half done
+    def test_working_again_makes_a_ready_pr_a_draft(self):
+        self.labels, self.draft = ["mac", "done-full"], "false"
+        self.assertEqual(states.move(7, "bug fixing"), 0)
+        self.assertIn(["ready", "--undo", "7"], self.asked)
+        self.assertNotIn("repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft", [a[2] for a in self.asked if len(a) > 2])
+
+    # a cloud session's gh has no GraphQL, so its proxy's endpoint makes the draft
+    def test_without_graphql_the_draft_is_made_through_the_proxy(self):
+        self.labels, self.draft, self.undone = ["cloud", "done-basic"], "false", 1
         self.assertEqual(states.move(7, "coding"), 0)
-        self.assertIn(["repos/{owner}/{repo}/issues/7/labels", "-f", "labels[]=coding"], self.asked)
-        self.assertEqual(self.deleted(), ["booked", "investigating"])
+        self.assertIn(["-X", "POST", "repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft"], self.asked)
+
+    def test_a_draft_stays_as_it_is(self):
+        self.labels = ["cloud", "booked"]
+        self.assertEqual(states.move(7, "coding"), 0)
+        self.assertNotIn(["ready", "--undo", "7"], self.asked)
+        self.assertNotIn(["-X", "POST", "repos/{owner}/{repo}/pulls/7/ccr/convert_to_draft"], self.asked)
+
+    # a draft that could not be made is a failed move
+    def test_a_draft_that_fails_fails_the_move(self):
+        self.labels, self.draft, self.undone = ["cloud"], "false", 1
+        saved = core.run
+
+        def refused(command, **kwargs):
+            return (1, "") if "convert_to_draft" in " ".join(command) else saved(command, **kwargs)
+
+        core.run = refused
+        self.assertEqual(states.move(7, "coding"), 1)
+
+    # waiting, testing and the runs leave a done PR done and ready to merge
+    def test_other_states_leave_the_marks_and_the_draft(self):
+        for state in set(states.NAMES) - set(states.WORKING):
+            with self.subTest(state=state):
+                self.asked, self.labels, self.draft = [], ["done-full"], "false"
+                states.move(7, state)
+                self.assertEqual(self.deleted(), [])
+                self.assertNotIn(["ready", "--undo", "7"], self.asked)
+
+    # without gh the unmarking is asked for by hand
+    def test_without_gh_working_again_is_said(self):
+        states.shutil.which = lambda _name: None
+        with mock.patch("builtins.print") as said:
+            self.assertEqual(states.move(7, "coding"), 0)
+        self.assertIn("make it a draft", said.call_args[0][0])
+        self.assertEqual(self.asked, [])
 
     # 3955 a state with a space is a path of its own
     def test_a_state_with_a_space_is_quoted(self):

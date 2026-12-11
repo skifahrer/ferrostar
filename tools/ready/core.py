@@ -31,6 +31,8 @@ BASIC = False
 MERGE_GUARD = None
 # 4282 a full run on a Mac builds clean and in Release, and a full disk fails it midway
 FULL_RUN_FREE_GB = 15
+# under this a full run on a Mac still runs, but the user is told to free disk before it stops
+FULL_RUN_WARN_GB = 20
 
 
 @dataclass
@@ -66,6 +68,22 @@ def disk_faults(free_bytes, platform=None, basic=None, ci=None):
     return [
         f"{free:.1f} GB free, a full run on a Mac needs {FULL_RUN_FREE_GB} GB",
         "free disk (old .build trees, DerivedData, simulators) and run again",
+    ]
+
+
+def disk_warnings(free_bytes, platform=None, basic=None, ci=None):
+    """Free disk near the full run's minimum on a Mac outside CI; basic, Linux and CI runs ignore it."""
+    platform = platform or PLATFORM
+    basic = BASIC if basic is None else basic
+    ci = os.environ.get("GITHUB_ACTIONS") == "true" if ci is None else ci
+    free = free_bytes / 1024**3
+    if platform != "darwin" or basic or ci or not FULL_RUN_FREE_GB <= free < FULL_RUN_WARN_GB:
+        return []
+    return [
+        (
+            f"{free:.1f} GB free, under {FULL_RUN_WARN_GB} GB: tell the user to free disk now"
+            f" (old .build trees, DerivedData, simulators), since a full run stops under {FULL_RUN_FREE_GB} GB"
+        )
     ]
 
 

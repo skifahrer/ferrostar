@@ -37,6 +37,7 @@ PLACES = (
 TAKE_ME = "take me"
 FLAGS = ((TAKE_ME, "not done: another agent continues it from its Continuation section"),)
 NAMES = tuple(name for name, _ in STATES)
+MARK_NAMES = tuple(name for name, _ in MARKS)
 LABELS = STATES + MARKS
 EVERY = LABELS + PLACES + FLAGS
 PLACE_COLOURS = {"cloud": "a5d8ff", "mac": "f6f8fa", "local": "f6f8fa", "workflow": "d0d7de"}
@@ -44,6 +45,8 @@ FLAG_COLOURS = {TAKE_ME: "1f2328"}
 # 4055 what was done, what is left and the next step, for whoever takes the PR over
 CONTINUATION = re.compile(r"^Continuation:.*?(?=\n\s*\n|\Z)", re.MULTILINE | re.DOTALL)
 AFTER_RUN = {0: "ready", 1: "bug fixing", 2: "waiting for mac"}
+# the code is changing again, so what ready passed no longer holds and nothing may merge it
+WORKING = ("bug fixing", "investigating", "coding", "coded")
 
 
 def after_run(status, platform):
@@ -110,13 +113,29 @@ def label(number, name, dropped):
 
 
 def move(number, state):
-    """The pull request in `state`, every other state's label taken off."""
+    """The pull request in `state`, every other state's label taken off; a WORKING one unmarks it."""
     if state not in NAMES:
         raise ValueError(f"`{state}` is not a state: {', '.join(NAMES)}")
+    working = state in WORKING
     if not shutil.which("gh"):
-        print(f"Label #{number} `{state}` by hand, and take its other state off: no gh here.")
+        undo = ", take `done-basic` and `done-full` off and make it a draft" if working else ""
+        print(f"Label #{number} `{state}` by hand, and take its other state off{undo}: no gh here.")
         return 0
-    return label(number, state, [name for name in current(number) if name in NAMES and name != state])
+    off = [name for name in NAMES if name != state] + list(MARK_NAMES if working else ())
+    dropped = [name for name in current(number) if name in off]
+    status = label(number, state, dropped)
+    return max(status, to_draft(number)) if working else status
+
+
+def to_draft(number):
+    """The pull request made a draft again, so it cannot be merged; 0 when it already is one."""
+    status, output = gh(f"repos/{{owner}}/{{repo}}/pulls/{number}", "--jq", ".draft")
+    if status == 0 and output.strip() == "true":
+        return 0
+    if core.run(["gh", "pr", "ready", "--undo", str(number)])[0] == 0:
+        return 0
+    # a cloud session's gh has no GraphQL, which `gh pr ready --undo` needs; its proxy has this
+    return gh("-X", "POST", f"repos/{{owner}}/{{repo}}/pulls/{number}/ccr/convert_to_draft")[0]
 
 
 def finish(number, mark):

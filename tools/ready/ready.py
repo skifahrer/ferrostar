@@ -4,7 +4,8 @@
 Everything in tools/ready/ but custom/ is the same in all nine repos (CLAUDE.md, shared rules).
 A merge conflict with the default branch, or under 15 GB free for a full run on a Mac, stops it
 first, again before the parts and before a check that asks (`merges_first`, or
-`core.still_merges` in a repo's own part, as a Release build).
+`core.still_merges` in a repo's own part, as a Release build). Under 20 GB free such a run warns
+the user to free disk; `--basic` minds neither.
 It checks the branch, its commits and the pull request's words, then the repo's own checks from
 custom/checks.py for what the branch changed, part by part: lint, build, unit. Docs alone run
 nothing, and a `workflow/` or `action/` branch only its pipeline's validation (pipeline.py). A check
@@ -18,7 +19,8 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py --lint --unit      # only those parts: never Ready, a quicker look
     tools/ready/ready.py --list             # which checks the branch's changes would run
     tools/ready/ready.py --request pr.json  # without gh: the pull request as `gh pr view --json` gives it
-    tools/ready/ready.py --state coding     # the pull request's state label, the one before taken off
+    tools/ready/ready.py --state coding     # the pull request's state label, the one before taken off;
+                                            # a working state also takes the marks off and makes it a draft
     tools/ready/ready.py --paint            # every state, mark, place and flag label in its colour
     tools/ready/ready.py --hand-over        # `take me`: left unfinished, its Continuation paragraph says how on
     tools/ready/ready.py --take-over        # `take me` off, and the Continuation paragraph shown
@@ -227,6 +229,9 @@ def merges(report, base, again=""):
     free = core.free_bytes()
     room = core.disk_faults(free)
     report.judge(f"{again}free disk", room, f"{free / 1024**3:.0f} GB")
+    if not again:
+        for warning in core.disk_warnings(free):
+            report.warn("free disk", warning)
     return not faults and not room
 
 
