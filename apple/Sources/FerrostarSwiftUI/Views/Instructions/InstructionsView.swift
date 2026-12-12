@@ -82,7 +82,7 @@ public struct InstructionsView: View {
         return AnyView(ForEach(Array(nextVisualInstructions.enumerated()), id: \.0) { enumerated in
             let (visualInstruction, step): (VisualInstruction, RouteStep) = enumerated.1
             Divider().padding(.leading, 16)
-            DefaultIconographyManeuverInstructionView(
+            DefaultIconographyManeuverView(
                 text: visualInstruction.primaryContent.text,
                 maneuverType: visualInstruction.primaryContent.maneuverType,
                 maneuverModifier: visualInstruction.primaryContent.maneuverModifier,
@@ -101,7 +101,7 @@ public struct InstructionsView: View {
             isExpanded: $isExpanded,
             persistentContent: {
                 VStack(spacing: 0) {
-                    DefaultIconographyManeuverInstructionView(
+                    DefaultIconographyManeuverView(
                         text: visualInstruction.primaryContent.text,
                         maneuverType: visualInstruction.primaryContent.maneuverType,
                         maneuverModifier: visualInstruction.primaryContent.maneuverModifier,
@@ -115,7 +115,7 @@ public struct InstructionsView: View {
                     .padding(.bottom, hasSecondary ? 8 : verticalPadding)
 
                     if let secondaryContent = visualInstruction.secondaryContent {
-                        DefaultIconographyManeuverInstructionView(
+                        DefaultIconographyManeuverView(
                             text: secondaryContent.text,
                             maneuverType: secondaryContent.maneuverType,
                             maneuverModifier: secondaryContent.maneuverModifier,
@@ -268,10 +268,10 @@ public struct InstructionsView: View {
 #Preview("Many steps with secondary") {
     VStack(spacing: 16) {
         InstructionsView(
-            visualInstruction: VisualInstructionFactory().secondaryContent { n in
-                VisualInstructionContentFactory().text { n in
-                    RoadNameFactory().baseName { _ in "Street" }.build(n)
-                }.build(n)
+            visualInstruction: VisualInstructionFactory().secondaryContent { index in
+                VisualInstructionContentFactory().text { index in
+                    RoadNameFactory().baseName { _ in "Street" }.build(index)
+                }.build(index)
             }.build(),
             distanceToNextManeuver: 1500,
             remainingSteps: RouteStepFactory().buildMany(10)

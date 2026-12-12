@@ -22,7 +22,7 @@ public struct NavigationUICameraButton: View {
             NavigationUIButton(action: action) {
                 Image(systemName: state.systemImageName)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 18, height: 18)
             }
         }

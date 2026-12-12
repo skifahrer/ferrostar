@@ -4,3 +4,9 @@ excluded: # case-sensitive paths to ignore during linting. Takes precedence over
 disabled_rules:
   - trailing_comma
   - line_length
+
+# swiftformat's wrapMultilineStatementBraces puts the brace of a wrapped condition on its own line
+opening_brace:
+  ignore_multiline_statement_conditions: true
+  ignore_multiline_function_signatures: true
+  ignore_multiline_type_headers: true

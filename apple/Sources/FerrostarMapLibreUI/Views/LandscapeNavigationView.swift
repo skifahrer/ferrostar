@@ -82,10 +82,9 @@ public struct LandscapeNavigationView: View {
                     },
                     onStyleLoaded: { _ in
                         camera = navigationCamera
-                    }
-                ) {
-                    userLayers
-                }
+                    },
+                    { userLayers }
+                )
 
                 LandscapeNavigationOverlayView(
                     navigationState: navigationState,
@@ -135,7 +134,6 @@ public struct LandscapeNavigationView: View {
 
 @available(iOS 17, *)
 #Preview("Landscape Navigation View (Imperial)", traits: .landscapeLeft) {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     let formatter = MKDistanceFormatter()
@@ -158,7 +156,6 @@ public struct LandscapeNavigationView: View {
 
 @available(iOS 17, *)
 #Preview("Landscape Navigation View (Metric)", traits: .landscapeLeft) {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     let formatter = MKDistanceFormatter()

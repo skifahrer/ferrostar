@@ -14,7 +14,7 @@ public struct NavigationUIMuteButton: View {
         NavigationUIButton(action: action) {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.2.fill")
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(width: 18, height: 18)
         }
     }

@@ -73,7 +73,7 @@ For non-navigation layouts, including route preview or overview states, use MapL
 `.mapContentInset(...)` modifier on the host view. Ferrostar reads that host inset and preserves a single internal
 map inset owner, which avoids the navigation-start camera regression from swapping inset ownership.
 
-The content inset can accessed using the `@Environment(\.navigationMapViewContentInsetConfiguration)`
+The content inset can accessed using the `@Environment(\.navigationMapViewContentInsetConfig)`
 environment property.
 
 ## Customizing the Navigation Views

@@ -8,7 +8,7 @@ import SwiftUI
 /// This view allows for the user to specify an arbitrary View
 /// as the first child of the HStack to enable custom iconography etc.
 /// If you want sensible iconography defaults,
-/// use ``DefaultIconographyManeuverInstructionView``,
+/// use ``DefaultIconographyManeuverView``,
 /// which builds on this with default iconography.
 public struct ManeuverInstructionView<ManeuverView: View>: View {
     private let text: String

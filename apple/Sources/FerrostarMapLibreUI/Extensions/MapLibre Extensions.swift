@@ -8,7 +8,7 @@ extension NavigationState {
     }
 
     var remainingRoutePolyline: MLNPolyline {
-        // FIXME:
+        // The whole route: nothing here knows how far along it the user is.
         MLNPolylineFeature(coordinates: routeGeometry.map(\.clLocationCoordinate2D))
     }
 }
