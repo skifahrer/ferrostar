@@ -71,19 +71,25 @@ struct TestMKDistanceFormatterUnits {
 
     /// 44 `.default` reads the locale's measurement system without iOS 16's `measurementSystem`.
     @Test("default units follow the locale", arguments: [
-        ("en_US", .feet, .miles, 289),
-        ("en_GB", .yards, .miles, 300),
-        ("en_CA", .meters, .kilometers, 1000),
-        ("de_DE", .meters, .kilometers, 1000),
-        ("fr_FR", .meters, .kilometers, 1000),
-        ("ja_JP", .meters, .kilometers, 1000),
-        ("sk_SK", .meters, .kilometers, 1000),
-    ] as [(String, UnitLength, UnitLength, Double)])
-    func defaultUnits(identifier: String, short: UnitLength, long: UnitLength, threshold: Double) {
+        "en_US": LocaleMeasurement.usCustomary,
+        "en_GB": .britishImperial,
+        "en_CA": .metric,
+        "de_DE": .metric,
+        "fr_FR": .metric,
+        "ja_JP": .metric,
+        "sk_SK": .metric,
+    ])
+    func defaultUnits(identifier: String, expected: LocaleMeasurement) {
         let locale = Locale(identifier: identifier)
+        let (units, threshold): ((UnitLength, UnitLength), Double) = switch expected {
+        case .usCustomary: ((.feet, .miles), 289)
+        case .britishImperial: ((.yards, .miles), 300)
+        case .metric: ((.meters, .kilometers), 1000)
+        }
+        #expect(LocaleMeasurement(locale) == expected)
         let (shortUnit, longUnit) = MKDistanceFormatter.Units.default.getShortAndLong(for: locale)
-        #expect(shortUnit == short)
-        #expect(longUnit == long)
+        #expect(shortUnit == units.0)
+        #expect(longUnit == units.1)
         #expect(MKDistanceFormatter.Units.default.thresholdForLargeUnit(for: locale) == threshold)
     }
 }
