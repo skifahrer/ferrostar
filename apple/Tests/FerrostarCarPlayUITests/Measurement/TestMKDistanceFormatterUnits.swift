@@ -66,4 +66,24 @@ struct TestMKDistanceFormatterUnits {
             MKDistanceFormatter.Units.imperialWithYards.thresholdForLargeUnit(for: .current) == 300
         )
     }
+
+    // MARK: The locale's own units
+
+    /// 44 `.default` reads the locale's measurement system without iOS 16's `measurementSystem`.
+    @Test("default units follow the locale", arguments: [
+        ("en_US", .feet, .miles, 289),
+        ("en_GB", .yards, .miles, 300),
+        ("en_CA", .meters, .kilometers, 1000),
+        ("de_DE", .meters, .kilometers, 1000),
+        ("fr_FR", .meters, .kilometers, 1000),
+        ("ja_JP", .meters, .kilometers, 1000),
+        ("sk_SK", .meters, .kilometers, 1000),
+    ] as [(String, UnitLength, UnitLength, Double)])
+    func defaultUnits(identifier: String, short: UnitLength, long: UnitLength, threshold: Double) {
+        let locale = Locale(identifier: identifier)
+        let (shortUnit, longUnit) = MKDistanceFormatter.Units.default.getShortAndLong(for: locale)
+        #expect(shortUnit == short)
+        #expect(longUnit == long)
+        #expect(MKDistanceFormatter.Units.default.thresholdForLargeUnit(for: locale) == threshold)
+    }
 }
