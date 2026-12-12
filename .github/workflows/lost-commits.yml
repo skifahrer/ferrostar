@@ -1,0 +1,32 @@
+name: Lost commits
+
+# commits pushed to a pull request's branch after it merged reach no branch but their own
+on:
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: lost-commits
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # every branch's history, without the blobs merge-tree never reads
+          filter: blob:none
+      - name: Merged pull requests whose branch moved on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 .github/scripts/lost_commits.py
