@@ -109,6 +109,13 @@ run before the parts, so it costs seconds, not the minutes of a lint or build.
   minimum and get no warning, since CI runners have less disk still.
 - Every CLAUDE.md git tracks stays under 180 lines, since each agent reads it whole: a longer one
   fails the branch part. Move detail to this file, a skill or a doc, and keep the rule a line.
+- One run per pull request, whichever tree it starts in: first of all a run claims its PR (repo
+  and branch) in `~/.ready/runs.json`, the file every tree on the machine shares (`READY_RUNS`
+  names another), under a lock so runs started at once never both win. Its entry keeps the
+  folder, pid, flags, the step now running, the last verdict line and when it last moved; the run
+  takes it off as it ends, however it ends. A run started meanwhile for the same PR stops at once
+  with exit 3, naming the one running: wait for it, or stop it if it is stuck. An entry whose
+  process is gone counts for nothing and is taken over. `--runs` lists the runs going on.
 - Watch a run instead of waiting on it blind: start it in the background and look every minute
   that it is still alive (`ps`) and still moving, its output or the newest log in `.build/ready/`
   growing. A step ready says takes long (a build) may be quiet for minutes while its log grows; one
