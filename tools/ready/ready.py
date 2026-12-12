@@ -24,6 +24,11 @@ this machine cannot run is left, by name, for one that can.
     tools/ready/ready.py --paint            # every state, mark, place and flag label in its colour
     tools/ready/ready.py --hand-over        # `take me`: left unfinished, its Continuation paragraph says how on
     tools/ready/ready.py --take-over        # `take me` off, and the Continuation paragraph shown
+    tools/ready/ready.py --runs             # the ready runs going on, from any tree, each with its step
+
+A run first claims its pull request (its repo and branch) in ~/.ready/runs.json, which every tree
+shares, and keeps there its step and when it last moved; it takes the entry off when it ends. One
+started while another runs for the same pull request stops at once, exit 3, naming the other.
 
 Exit 2: everything this machine can run passed, and what is left is named. Logs are in
 .build/ready/. Each check is numbered; a whole run keeps what passed in .build/ready/progress.json,
@@ -35,6 +40,7 @@ A whole run labels the pull request `ready running`, then `ready`, `bug fixing` 
 import argparse
 import json
 import shutil
+import signal
 import sys
 
 # Run as a script, this folder is first on Python's path, so the parts beside it import.
@@ -44,6 +50,7 @@ import core
 import lint
 import others
 import pipeline
+import runs
 import states
 import unit
 
@@ -71,6 +78,7 @@ def parse(argv):
     parser.add_argument("--others", action="store_true", help="list the open PRs of all nine repos")
     parser.add_argument("--merge-unblocking", type=int, metavar="PR", help="merge a done-full PR the others wait on")
     parser.add_argument("--because", default="", help="with --merge-unblocking, what it unblocks")
+    parser.add_argument("--runs", action="store_true", help="list the ready runs going on, from every tree")
     args = parser.parse_args(argv)
     chosen = [part for part in core.PARTS if getattr(args, part)]
     args.whole = not args.branch and not chosen
@@ -83,11 +91,20 @@ def parse(argv):
         parser.error("--resume goes on a whole run: run it without --branch, --lint, --build, --unit or --list")
     if args.docs and (args.basic or not args.whole):
         parser.error("--docs is the whole run for docs: run it without --basic, --branch, --lint, --build or --unit")
-    labelling = [bool(args.state), args.paint, args.hand_over, args.take_over, args.others, bool(args.merge_unblocking)]
+    labelling = [
+        bool(args.state),
+        args.paint,
+        args.hand_over,
+        args.take_over,
+        args.others,
+        bool(args.merge_unblocking),
+        args.runs,
+    ]
     checking = args.mark or args.basic or args.docs or args.list or args.resume
     if any(labelling) and (sum(labelling) > 1 or not args.whole or checking):
         parser.error(
-            "--state, --paint, --hand-over, --take-over, --others and --merge-unblocking run alone: they check nothing"
+            "--state, --paint, --hand-over, --take-over, --others, --merge-unblocking and --runs run alone:"
+            " they check nothing"
         )
     if args.because and not args.merge_unblocking:
         parser.error("--because goes with --merge-unblocking")
@@ -129,6 +146,8 @@ def label_state(args):
     """`--state` moves this branch's pull request, or `--pr`; `--paint` colours; the rest hand it on."""
     if args.paint:
         return states.paint_all()
+    if args.runs:
+        return runs.listed()
     if args.others:
         return others.others(branch.changed_paths(branch.default_branch()), here=repo_name())
     if args.merge_unblocking:
@@ -153,11 +172,29 @@ def main(argv=None):
     args = parse(argv)
     if args.labelling:
         return label_state(args)
+    if args.list:
+        return checked(args)
+    # 4486 first of all: one run per pull request, whichever tree it was started in
+    run = runs.Run(runs.key(), list(sys.argv[1:] if argv is None else argv))
+    held = run.claim()
+    if held:
+        return runs.refused(run.name, held)
+    try:
+        return checked(args, run)
+    finally:
+        run.release()
+
+
+def checked(args, run=None):
+    """The run itself, its steps told to `run`'s entry in the runs file."""
     core.BASIC = args.basic
     report = start_report(args)
+    if run:
+        report.watch = run.watch
     base = branch.default_branch()
     # 4061 a conflict stops the run before anything else, and again before the parts; 4282 so does a full disk
     core.MERGE_GUARD = lambda guarded: merges(guarded, base, "still ")
+    report.step(f"merges into {base}")
     if not args.list and not merges(report, base):
         return core.verdict(report) if args.whole else part_verdict(report, args)
     changed = branch.changed_paths(base)
@@ -168,7 +205,10 @@ def main(argv=None):
         print("\n".join(listing(paths, custom, core.git("branch", "--show-current"))))
         return 0
 
+    report.step("branch")
     request = branch.check(report, base, args.request) if args.whole or args.branch else None
+    if run and isinstance(request, dict):
+        run.update(pr=request.get("number"))
     # 3955 a pull request read from a file is one without gh, so its labels are left alone
     labelled = request if args.whole and not args.request else None
     if labelled:
@@ -219,6 +259,7 @@ def check_parts(report, parts, changed, paths, custom, *, docs=False):
         pipeline.check(report, paths)
     else:
         for part in parts:
+            report.step(part)
             PARTS[part].check(report, paths, custom)
 
 
@@ -263,4 +304,6 @@ def part_verdict(report, args):
 
 
 if __name__ == "__main__":
+    # 4486 a stopped run raises, so its entry in the runs file is taken off on the way out
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     sys.exit(main())

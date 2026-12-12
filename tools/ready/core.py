@@ -193,7 +193,7 @@ def git(*arguments):
 class Report:
     """The checks' verdicts, each numbered in the order it came; `resumed` names those to skip."""
 
-    def __init__(self, clock=time.monotonic, resumed=(), keep=None):
+    def __init__(self, clock=time.monotonic, resumed=(), keep=None, watch=None):
         self.failed = []
         self.left = []
         self.spared = []
@@ -202,6 +202,8 @@ class Report:
         self.skipped = []
         self.resumed = list(resumed)
         self.keep = keep
+        # 4486 told the step now running and each verdict line, for the runs file trees share
+        self.watch = watch
         self.number = 0
         self.clock = clock
         self.started = self.last = clock()
@@ -214,7 +216,15 @@ class Report:
 
     def numbered(self, mark, what):
         self.number += 1
-        return f"{mark} {self.number}. {what}"
+        line = f"{mark} {self.number}. {what}"
+        if self.watch:
+            self.watch(last=line)
+        return line
+
+    def step(self, what):
+        """The step that starts now, told to the watcher."""
+        if self.watch:
+            self.watch(step=what)
 
     def passed(self, what, note=""):
         self.passes.append(what)
@@ -324,6 +334,7 @@ def run_checks(report, paths, checks):
         if check.on_paths and command == check.command:
             continue
         log = re.sub(r"[^a-z0-9]+", "-", check.name.lower()).strip("-") + ".log"
+        report.step(check.name)
         status, output = run(command, log=log, env=env, limit=check.limit)
         report.judge(check.name, [*output.splitlines()[-15:], f"all of it: .build/ready/{log}"] if status != 0 else [])
 

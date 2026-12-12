@@ -11,6 +11,8 @@ import io
 import json
 import os
 import re
+import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,10 +26,13 @@ ready = importlib.import_module("ready")
 states = importlib.import_module("states")
 pipeline = importlib.import_module("pipeline")
 others = importlib.import_module("others")
+runs = importlib.import_module("runs")
 
 # 4275 a whole run keeps its progress; the tests' runs keep theirs away from the real one
 SCRATCH = tempfile.TemporaryDirectory()
 core.PROGRESS = os.path.join(SCRATCH.name, "progress.json")
+# 4486 and the runs they claim stay out of the home folder's runs file
+runs.FILE = os.path.join(SCRATCH.name, "runs", "runs.json")
 
 BY = branch.AUTHOR
 GB = 1024**3
@@ -514,6 +519,7 @@ class SharedTests(unittest.TestCase):
             "others.py",
             "pipeline.py",
             "ready.py",
+            "runs.py",
             "states.py",
             "test/test_ready.py",
             "unit.py",
@@ -1379,6 +1385,207 @@ class RunStateTests(unittest.TestCase):
             with mock.patch.object(ready, "numbered", lambda _number: request):
                 self.assertEqual(ready.main(["--take-over", "--pr", "9"]), 0)
         self.assertEqual(handed[-1], ("taken", 9))
+
+
+def dead_pid():
+    """The pid of a process that has ended."""
+    process = subprocess.Popen([sys.executable, "-c", ""])
+    process.wait()
+    return process.pid
+
+
+class RunsTests(unittest.TestCase):
+    """4486 one ready run per pull request, in a file every tree on the machine shares."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        patch = mock.patch.object(runs, "FILE", os.path.join(self.folder.name, "home", ".ready", "runs.json"))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def written(self):
+        with open(runs.FILE) as file:
+            return json.load(file)
+
+    def write(self, entries):
+        os.makedirs(os.path.dirname(runs.FILE), exist_ok=True)
+        with open(runs.FILE, "w") as file:
+            json.dump(entries, file)
+
+    def other(self, pid=None, host=None, updated=None):
+        return {
+            "pid": os.getppid() if pid is None else pid,
+            "host": host or socket.gethostname(),
+            "folder": "/trees/rikimaps-second",
+            "flags": ["--basic"],
+            "updated": updated or runs.now(),
+            "step": "build",
+            "last": "✔ 4. lint",
+            "pr": 4486,
+        }
+
+    def test_4486_the_pull_request_is_the_repo_and_branch_from_any_remote(self):
+        cases = [
+            ("https://github.com/skifahrer/rikimaps", "skifahrer/rikimaps"),
+            ("https://github.com/skifahrer/rikimaps.git", "skifahrer/rikimaps"),
+            ("git@github.com:skifahrer/rikimaps.git", "skifahrer/rikimaps"),
+            ("http://proxy@127.0.0.1:8080/git/skifahrer/rikimaps/", "skifahrer/rikimaps"),
+            ("rikimaps", "rikimaps"),
+        ]
+        for url, repo in cases:
+            with self.subTest(url):
+                self.assertEqual(runs.repo_of(url), repo)
+        answers = {"remote": "git@github.com:skifahrer/rikimaps.git", "branch": "chore/x"}
+        keys = []
+        for root in ("/trees/rikimaps", "/trees/rikimaps-second", "/trees/rikimaps-third"):
+            with mock.patch.object(core, "ROOT", root), mock.patch.object(core, "git", lambda *a: answers[a[0]]):
+                keys.append(runs.key())
+        self.assertEqual(keys, ["skifahrer/rikimaps:chore/x"] * 3)
+        with mock.patch.object(core, "git", lambda *a: "" if a[0] == "remote" else "chore/x"):
+            self.assertEqual(runs.key(), f"{os.path.basename(core.ROOT)}:chore/x")
+
+    def test_4486_a_claim_writes_the_run_its_step_and_when(self):
+        run = runs.Run("o/r:chore/x", ["--basic"])
+        self.assertIsNone(run.claim())
+        entry = self.written()["o/r:chore/x"]
+        self.assertEqual(
+            (entry["pid"], entry["host"], entry["folder"], entry["flags"], entry["step"], entry["pr"]),
+            (os.getpid(), socket.gethostname(), core.ROOT, ["--basic"], "starting", None),
+        )
+        self.assertLess(runs.seconds_since(entry["updated"]), 5)
+        run.update(pr=7)
+        run.watch(step="lint")
+        run.watch(last="✔ 3. lint")
+        entry = self.written()["o/r:chore/x"]
+        self.assertEqual((entry["pr"], entry["step"], entry["last"]), (7, "lint", "✔ 3. lint"))
+
+    def test_4486_a_second_run_for_the_same_pull_request_is_refused(self):
+        self.write({"o/r:chore/x": self.other()})
+        run = runs.Run("o/r:chore/x", [])
+        self.assertEqual(run.claim()["folder"], "/trees/rikimaps-second")
+        run.update(step="lint")
+        run.release()
+        self.assertEqual(self.written()["o/r:chore/x"]["step"], "build")
+
+    def test_4486_other_pull_requests_run_side_by_side(self):
+        self.write({"o/r:chore/x": self.other()})
+        self.assertIsNone(runs.Run("o/r:chore/y", []).claim())
+        self.assertIsNone(runs.Run("o/other:chore/x", []).claim())
+        self.assertEqual(sorted(self.written()), ["o/other:chore/x", "o/r:chore/x", "o/r:chore/y"])
+
+    def test_4486_a_run_whose_process_is_gone_is_taken_over(self):
+        stale = runs.now().replace(runs.now()[:4], "2000")
+        cases = [
+            ("ended here", self.other(pid=dead_pid()), False),
+            ("no pid", {**self.other(), "pid": None}, False),
+            ("alive here", self.other(), True),
+            ("fresh elsewhere", self.other(pid=dead_pid(), host="another-mac"), True),
+            ("stale elsewhere", self.other(host="another-mac", updated=stale), False),
+            ("no time elsewhere", {**self.other(host="another-mac"), "updated": None}, False),
+            ("not a record", ["x"], False),
+        ]
+        for name, entry, held in cases:
+            with self.subTest(name):
+                self.write({"o/r:chore/x": entry})
+                run = runs.Run("o/r:chore/x", [])
+                self.assertEqual(run.claim() is not None, held)
+                if not held:
+                    self.assertEqual(self.written()["o/r:chore/x"]["pid"], os.getpid())
+                run.release()
+
+    def test_4486_a_broken_or_missing_file_holds_no_run(self):
+        for text in (None, "", "{", "[1, 2]", "null"):
+            with self.subTest(text):
+                if os.path.exists(runs.FILE):
+                    os.remove(runs.FILE)
+                if text is not None:
+                    os.makedirs(os.path.dirname(runs.FILE), exist_ok=True)
+                    with open(runs.FILE, "w") as file:
+                        file.write(text)
+                run = runs.Run("o/r:chore/x", [])
+                self.assertIsNone(run.claim())
+                run.release()
+                self.assertEqual(self.written(), {})
+
+    def test_4486_the_end_of_a_run_takes_only_its_own_entry_off(self):
+        self.write({"o/r:chore/y": self.other()})
+        run = runs.Run("o/r:chore/x", [])
+        run.claim()
+        run.release()
+        run.release()
+        self.assertEqual(list(self.written()), ["o/r:chore/y"])
+        never = runs.Run("o/r:chore/z", [])
+        never.update(step="lint")
+        never.release()
+        self.assertEqual(list(self.written()), ["o/r:chore/y"])
+
+    def test_4486_the_report_tells_each_step_and_verdict(self):
+        told = []
+        report = core.Report(watch=lambda **fields: told.append(fields))
+        quiet = mock.patch.object(core, "run", lambda *_a, **_k: (0, ""))
+        with mock.patch("sys.stdout", new_callable=io.StringIO), quiet:
+            report.step("lint")
+            report.passed("branch")
+            core.run_checks(report, ["a.py"], [core.Check("ruff", ["ruff"])])
+        self.assertEqual(told, [{"step": "lint"}, {"last": "✔ 1. branch"}, {"step": "ruff"}, {"last": "✔ 2. ruff"}])
+        core.Report().step("lint")
+
+    def test_4486_the_listing_names_each_run_and_drops_the_gone(self):
+        self.write({"o/r:chore/x": self.other(), "o/r:chore/gone": self.other(pid=dead_pid())})
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
+            self.assertEqual(runs.listed(), 0)
+        self.assertIn("o/r:chore/x #4486 (--basic) in /trees/rikimaps-second", shown.getvalue())
+        self.assertIn("step build, last ✔ 4. lint", shown.getvalue())
+        self.assertEqual(list(self.written()), ["o/r:chore/x"])
+        self.write({})
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as shown:
+            runs.listed()
+        self.assertIn("No ready run going on", shown.getvalue())
+        self.assertIn("unknown ago", runs.described("x", {}))
+
+    def test_4486_three_trees_started_at_once_leave_one_running(self):
+        claim = (
+            "import sys, time; sys.path.insert(0, sys.argv[1]); import runs; runs.FILE = sys.argv[2];"
+            "held = runs.Run('o/r:chore/x', []).claim(); print('held' if held else 'won', flush=True);"
+            "time.sleep(0 if held else 3)"
+        )
+        started = [
+            subprocess.Popen([sys.executable, "-c", claim, HERE, runs.FILE], stdout=subprocess.PIPE, text=True)
+            for _ in range(3)
+        ]
+        said = sorted(process.communicate(timeout=30)[0].strip() for process in started)
+        self.assertEqual(said, ["held", "held", "won"])
+
+    def test_4486_ready_claims_first_and_a_held_pull_request_runs_nothing(self):
+        name = "o/r:chore/x"
+        self.write({name: self.other()})
+        checked = mock.Mock(return_value=0)
+        with (
+            mock.patch.object(runs, "key", lambda: name),
+            mock.patch.object(ready, "checked", checked),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as said,
+        ):
+            self.assertEqual(ready.main(["--basic"]), 3)
+        checked.assert_not_called()
+        self.assertIn("ready already runs for this pull request: o/r:chore/x #4486", said.getvalue())
+        self.write({})
+        seen = []
+        with mock.patch.object(runs, "key", lambda: name):
+            with mock.patch.object(ready, "checked", lambda _args, _run: seen.append(self.written()[name]) or 0):
+                self.assertEqual(ready.main(["--basic"]), 0)
+            broken = mock.patch.object(ready, "checked", mock.Mock(side_effect=KeyboardInterrupt))
+            with broken, self.assertRaises(KeyboardInterrupt):
+                ready.main([])
+        self.assertEqual((seen[0]["flags"], self.written()), (["--basic"], {}))
+
+    def test_4486_listing_and_labelling_claim_nothing(self):
+        self.write({"o/r:chore/x": self.other()})
+        with mock.patch.object(runs, "key", lambda: "o/r:chore/x"), mock.patch("builtins.print"):
+            self.assertEqual(ready.main(["--list"]), 0)
+            self.assertEqual(ready.main(["--runs"]), 0)
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr", new_callable=io.StringIO):
+            ready.parse(["--runs", "--mark"])
 
 
 if __name__ == "__main__":
