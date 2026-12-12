@@ -85,10 +85,9 @@ public struct DynamicallyOrientingNavigationView: View {
                         if isNavigating {
                             camera = navigationCamera
                         }
-                    }
-                ) {
-                    userLayers
-                }
+                    },
+                    { userLayers }
+                )
 
                 if geometry.isLandscape {
                     LandscapeNavigationOverlayView(
@@ -163,7 +162,6 @@ public struct DynamicallyOrientingNavigationView: View {
 }
 
 #Preview("Portrait Navigation View (Imperial)") {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     let formatter = MKDistanceFormatter()
@@ -185,7 +183,6 @@ public struct DynamicallyOrientingNavigationView: View {
 }
 
 #Preview("Portrait Navigation View (Metric)") {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
     let formatter = MKDistanceFormatter()
     formatter.locale = Locale(identifier: "en-US")

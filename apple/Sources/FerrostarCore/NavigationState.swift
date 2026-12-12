@@ -10,8 +10,6 @@ public struct NavigationState: Hashable {
     public internal(set) var tripState: TripState
     public internal(set) var routeGeometry: [GeographicCoordinate]
 
-    // TODO: This probably gets removed once we have an observer protocol
-
     /// Indicates when the core is calculating a new route due to the user being off route
     public internal(set) var isCalculatingNewRoute: Bool = false
 

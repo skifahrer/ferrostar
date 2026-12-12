@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - Navigation Map Content Insets Configuration Environment
 
-public struct NavigationMapViewContentInsetConfiguration {
+public struct NavigationMapViewContentInsetConfig {
     public let bundle: NavigationMapViewContentInsetBundle
 
     public init(bundle: NavigationMapViewContentInsetBundle = NavigationMapViewContentInsetBundle()) {
@@ -64,26 +64,26 @@ public struct NavigationMapViewContentInsetConfiguration {
     }
 }
 
-private struct NavigationMapViewContentInsetConfigurationKey: EnvironmentKey {
-    static var defaultValue: NavigationMapViewContentInsetConfiguration = .init()
+private struct NavigationMapViewContentInsetConfigKey: EnvironmentKey {
+    static var defaultValue: NavigationMapViewContentInsetConfig = .init()
 }
 
 public extension EnvironmentValues {
-    var navigationMapViewContentInsetConfiguration: NavigationMapViewContentInsetConfiguration {
-        get { self[NavigationMapViewContentInsetConfigurationKey.self] }
-        set { self[NavigationMapViewContentInsetConfigurationKey.self] = newValue }
+    var navigationMapViewContentInsetConfig: NavigationMapViewContentInsetConfig {
+        get { self[NavigationMapViewContentInsetConfigKey.self] }
+        set { self[NavigationMapViewContentInsetConfigKey.self] = newValue }
     }
 }
 
 // MARK: - Navigation Map Content Insets Modifier
 
-private struct NavigationMapViewContentInsetViewModifier: ViewModifier {
+private struct NavigationMapViewContentInsetModifier: ViewModifier {
     let bundle: NavigationMapViewContentInsetBundle
 
     func body(content: Content) -> some View {
         content
-            .environment(\.navigationMapViewContentInsetConfiguration,
-                         NavigationMapViewContentInsetConfiguration(bundle: bundle))
+            .environment(\.navigationMapViewContentInsetConfig,
+                         NavigationMapViewContentInsetConfig(bundle: bundle))
     }
 }
 
@@ -100,7 +100,7 @@ public extension View {
             landscape: { _ in inset },
             portrait: { _ in inset }
         )
-        return modifier(NavigationMapViewContentInsetViewModifier(bundle: staticBundle))
+        return modifier(NavigationMapViewContentInsetModifier(bundle: staticBundle))
     }
 
     /// Configure navigation view map content insets using a bundle.
@@ -108,7 +108,7 @@ public extension View {
     /// - Parameter bundle: The bundle containing landscape and portrait inset configurations.
     /// - Returns: A modified view with navigation map content insets configuration in the environment.
     func navigationMapViewContentInset(_ bundle: NavigationMapViewContentInsetBundle) -> some View {
-        modifier(NavigationMapViewContentInsetViewModifier(bundle: bundle))
+        modifier(NavigationMapViewContentInsetModifier(bundle: bundle))
     }
 
     /// Configure navigation view map content insets for landscape orientation.
@@ -122,7 +122,7 @@ public extension View {
             landscape: landscape,
             portrait: { .portrait(within: $0) }
         )
-        return modifier(NavigationMapViewContentInsetViewModifier(bundle: bundle))
+        return modifier(NavigationMapViewContentInsetModifier(bundle: bundle))
     }
 
     /// Configure navigation view map content insets for portrait orientation.
@@ -136,7 +136,7 @@ public extension View {
             landscape: { .landscape(within: $0) },
             portrait: portrait
         )
-        return modifier(NavigationMapViewContentInsetViewModifier(bundle: bundle))
+        return modifier(NavigationMapViewContentInsetModifier(bundle: bundle))
     }
 
     /// Configure navigation view map content insets for both landscape and portrait orientations.
@@ -153,7 +153,7 @@ public extension View {
             landscape: landscape,
             portrait: portrait
         )
-        return modifier(NavigationMapViewContentInsetViewModifier(bundle: bundle))
+        return modifier(NavigationMapViewContentInsetModifier(bundle: bundle))
     }
 
     // MARK: - With Showcase
@@ -169,7 +169,7 @@ public extension View {
     func navigationMapViewContentInset(
         navigationLandscape: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode,
         navigationPortrait: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode,
-        // TODO: Both of these should use the ViewComplementingSafeAreaView insets, but that needs to be a view modifier first.
+        // Fixed insets: ViewComplementingSafeAreaView's are no view modifier to read them from.
         showcaseLandscape: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode = { _ in .edgeInset(.init(
             top: 16,
             left: 256,
@@ -189,7 +189,7 @@ public extension View {
             showcaseLandscape: showcaseLandscape,
             showcasePortrait: showcasePortrait
         )
-        return modifier(NavigationMapViewContentInsetViewModifier(bundle: bundle))
+        return modifier(NavigationMapViewContentInsetModifier(bundle: bundle))
     }
 
     // MARK: - Backwards Compatible navigationView Prefixed Methods

@@ -11,7 +11,7 @@ public struct CarPlayNavigationView: View {
     @Environment(\.navigationFormatterCollection) var formatterCollection: any FormatterCollection
     @Environment(\.navigationInnerGridConfiguration) private var gridConfig
     @Environment(\.navigationViewComponentsConfiguration) private var componentsConfig
-    @Environment(\.navigationMapViewContentInsetConfiguration) private var mapInsetConfig
+    @Environment(\.navigationMapViewContentInsetConfig) private var mapInsetConfig
 
     let styleURL: URL
     @Binding var camera: MapViewCamera
@@ -67,10 +67,9 @@ public struct CarPlayNavigationView: View {
                     locationManagerConfiguration: locationManagerConfiguration,
                     onStyleLoaded: { _ in
                         camera = navigationCamera
-                    }
-                ) {
-                    userLayers
-                }
+                    },
+                    { userLayers }
+                )
                 .navigationMapViewContentInset(
                     calculatedMapViewInsets(for: geometry)
                 )

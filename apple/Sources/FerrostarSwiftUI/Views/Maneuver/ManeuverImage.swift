@@ -22,7 +22,7 @@ public struct ManeuverImage: View {
     public var body: some View {
         Image(name.value, bundle: .module)
             .resizable()
-            .aspectRatio(contentMode: .fit)
+            .scaledToFit()
     }
 }
 

@@ -3,26 +3,26 @@ import Foundation
 
 protocol TestFixtureFactory {
     associatedtype Output
-    func build(_ n: Int) -> Output
+    func build(_ index: Int) -> Output
 }
 
 extension TestFixtureFactory {
-    func buildMany(_ n: Int) -> [Output] {
-        (0 ... n).map { build($0) }
+    func buildMany(_ count: Int) -> [Output] {
+        (0 ... count).map { build($0) }
     }
 }
 
 struct VisualInstructionContentFactory: TestFixtureFactory {
-    var textBuilder: (Int) -> String = { n in RoadNameFactory().build(n) }
+    var textBuilder: (Int) -> String = { index in RoadNameFactory().build(index) }
     func text(_ builder: @escaping (Int) -> String) -> Self {
         var copy = self
         copy.textBuilder = builder
         return copy
     }
 
-    func build(_ n: Int = 0) -> VisualInstructionContent {
+    func build(_ index: Int = 0) -> VisualInstructionContent {
         VisualInstructionContent(
-            text: textBuilder(n),
+            text: textBuilder(index),
             maneuverType: .turn,
             maneuverModifier: .left,
             roundaboutExitDegrees: nil,
@@ -33,8 +33,8 @@ struct VisualInstructionContentFactory: TestFixtureFactory {
 }
 
 struct VisualInstructionFactory: TestFixtureFactory {
-    var primaryContentBuilder: (Int) -> VisualInstructionContent = { n in
-        VisualInstructionContentFactory().build(n)
+    var primaryContentBuilder: (Int) -> VisualInstructionContent = { index in
+        VisualInstructionContentFactory().build(index)
     }
 
     var secondaryContentBuilder: (Int) -> VisualInstructionContent? = { _ in nil }
@@ -45,10 +45,10 @@ struct VisualInstructionFactory: TestFixtureFactory {
         return copy
     }
 
-    func build(_ n: Int = 0) -> VisualInstruction {
+    func build(_ index: Int = 0) -> VisualInstruction {
         VisualInstruction(
-            primaryContent: primaryContentBuilder(n),
-            secondaryContent: secondaryContentBuilder(n),
+            primaryContent: primaryContentBuilder(index),
+            secondaryContent: secondaryContentBuilder(index),
             subContent: nil,
             triggerDistanceBeforeManeuver: 42.0
         )
@@ -56,21 +56,21 @@ struct VisualInstructionFactory: TestFixtureFactory {
 }
 
 struct RouteStepFactory: TestFixtureFactory {
-    var visualInstructionBuilder: (Int) -> VisualInstruction = { n in
-        VisualInstructionFactory().build(n)
+    var visualInstructionBuilder: (Int) -> VisualInstruction = { index in
+        VisualInstructionFactory().build(index)
     }
 
-    var roadNameBuilder: (Int) -> String = { n in RoadNameFactory().build(n) }
+    var roadNameBuilder: (Int) -> String = { index in RoadNameFactory().build(index) }
 
-    func build(_ n: Int = 0) -> RouteStep {
+    func build(_ index: Int = 0) -> RouteStep {
         RouteStep(
             geometry: [],
             distance: 100,
             duration: 99,
-            roadName: roadNameBuilder(n),
+            roadName: roadNameBuilder(index),
             exits: [],
-            instruction: "Walk west on \(roadNameBuilder(n))",
-            visualInstructions: [visualInstructionBuilder(n)],
+            instruction: "Walk west on \(roadNameBuilder(index))",
+            visualInstructions: [visualInstructionBuilder(index)],
             spokenInstructions: [],
             annotations: nil,
             incidents: [],
@@ -88,9 +88,9 @@ struct RoadNameFactory: TestFixtureFactory { var baseNameBuilder: (Int) -> Strin
         return copy
     }
 
-    func build(_ n: Int = 0) -> String {
+    func build(_ index: Int = 0) -> String {
         let numberFormatter = NumberFormatter()
         numberFormatter.numberStyle = .ordinal
-        return "\(numberFormatter.string(from: NSNumber(value: n + 1))!) \(baseNameBuilder(n))"
+        return "\(numberFormatter.string(from: NSNumber(value: index + 1))!) \(baseNameBuilder(index))"
     }
 }

@@ -22,11 +22,8 @@ public enum NavigationMapViewContentInsetMode {
     /// content area.
     ///
     /// - Parameter within : The `MapView`'s geometry
-    /// FIXME
-    /// - Parameter verticalPct : How far "down" to inset the MapView overlay content. A higher number positions content
-    /// lower.
     /// - Parameter minHeight : The minimum height (in points) of the content area. The content area could be larger
-    /// than this on sufficiently tall screens depending on `verticalPct`.
+    /// than this on sufficiently tall screens.
     case portrait(within: GeometryProxy, minHeight: CGFloat = 270)
 
     /// Static edge insets to manually control where the center of the map is.
@@ -71,7 +68,7 @@ public struct NavigationMapViewContentInsetBundle {
     public init(
         landscape: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode = { .landscape(within: $0) },
         portrait: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode = { .portrait(within: $0) },
-        // TODO: Both of these should use the ViewComplementingSafeAreaView insets, but that needs to be a view modifier first.
+        // Fixed insets: ViewComplementingSafeAreaView's are no view modifier to read them from.
         showcaseLandscape: @escaping (GeometryProxy) -> NavigationMapViewContentInsetMode = { _ in .edgeInset(.init(
             top: 16,
             left: 256,

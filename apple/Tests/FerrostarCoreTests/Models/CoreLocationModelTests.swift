@@ -13,25 +13,25 @@ class MockCLHeading: CLHeading {
          headingAccuracy: CLLocationDirectionAccuracy,
          timestamp: Date)
     {
-        _trueHeading = trueHeading
-        _headingAccuracy = headingAccuracy
-        _timestamp = timestamp
+        fixedTrueHeading = trueHeading
+        fixedHeadingAccuracy = headingAccuracy
+        fixedTimestamp = timestamp
         super.init()
     }
 
-    let _trueHeading: CLLocationDirection
+    let fixedTrueHeading: CLLocationDirection
     override var trueHeading: CLLocationDirection {
-        _trueHeading
+        fixedTrueHeading
     }
 
-    let _headingAccuracy: CLLocationDirectionAccuracy
+    let fixedHeadingAccuracy: CLLocationDirectionAccuracy
     override var headingAccuracy: CLLocationDirection {
-        _headingAccuracy
+        fixedHeadingAccuracy
     }
 
-    let _timestamp: Date
+    let fixedTimestamp: Date
     override var timestamp: Date {
-        _timestamp
+        fixedTimestamp
     }
 }
 

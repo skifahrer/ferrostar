@@ -67,9 +67,8 @@ public class FerrostarSessionBuilder {
     /// Builds a session using persisted data.
     ///
     /// Throws if there is no previously saved session.
-    func buildResumedSession() throws(FerrostarCoreError) -> (NavigationSession, Route, NavState) {
+    func buildResumedSession() throws(FerrostarCoreError) -> ResumedSession {
         guard let snapshot = caching?.load(), let tripState = snapshot.tripState else {
-            // TODO: log is stale.
             throw FerrostarCoreError.noCachedSession
         }
 
@@ -77,7 +76,7 @@ public class FerrostarSessionBuilder {
         let session = build(for: route)
         let navState = NavState(tripState: tripState, stepAdvanceCondition: config.ffiValue.stepAdvanceCondition)
 
-        return (session, route, navState)
+        return ResumedSession(session: session, route: route, navState: navState)
     }
 
     func build(
@@ -95,4 +94,11 @@ public class FerrostarSessionBuilder {
             observers: observers
         )
     }
+}
+
+/// A session rebuilt from persisted data, with its route and the state it was left in.
+struct ResumedSession {
+    let session: NavigationSession
+    let route: Route
+    let navState: NavState
 }

@@ -82,10 +82,9 @@ public struct PortraitNavigationView: View {
                     },
                     onStyleLoaded: { _ in
                         camera = navigationCamera
-                    }
-                ) {
-                    userLayers
-                }
+                    },
+                    { userLayers }
+                )
 
                 PortraitNavigationOverlayView(
                     navigationState: navigationState,
@@ -134,7 +133,6 @@ public struct PortraitNavigationView: View {
 }
 
 #Preview("Portrait Navigation View (Imperial)") {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     let formatter = MKDistanceFormatter()
@@ -156,7 +154,6 @@ public struct PortraitNavigationView: View {
 }
 
 #Preview("Portrait Navigation View (Metric)") {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     let formatter = MKDistanceFormatter()
