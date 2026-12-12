@@ -37,4 +37,15 @@ final class CurrentRoadViewTests: XCTestCase {
             CurrentRoadNameView(currentRoadName: "")
         }
     }
+
+    /// 44 AnyShape needs iOS 16, so the road name's shape is erased by hand: it draws what it wraps.
+    func testErasedShapeDrawsTheShapeItWraps() {
+        let rects = [CGRect.zero, CGRect(x: 0, y: 0, width: 1, height: 1), CGRect(x: -5, y: 3, width: 320, height: 48)]
+        for rect in rects {
+            XCTAssertEqual(ErasedShape(RoundedRectangle(cornerRadius: 48)).path(in: rect),
+                           RoundedRectangle(cornerRadius: 48).path(in: rect))
+            XCTAssertEqual(ErasedShape(Capsule()).path(in: rect), Capsule().path(in: rect))
+            XCTAssertEqual(ErasedShape(ErasedShape(Circle())).path(in: rect), Circle().path(in: rect))
+        }
+    }
 }

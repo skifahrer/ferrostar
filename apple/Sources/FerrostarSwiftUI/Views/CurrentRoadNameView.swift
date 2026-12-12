@@ -4,7 +4,7 @@ public struct CurrentRoadNameView: View {
     let currentRoadName: String?
     var theme: any RoadNameViewTheme = DefaultRoadNameViewTheme()
     var padding: EdgeInsets = .init(top: 6, leading: 12, bottom: 6, trailing: 12)
-    var shape: AnyShape = .init(RoundedRectangle(cornerRadius: 48))
+    var shape = ErasedShape(RoundedRectangle(cornerRadius: 48))
     var borderWidth: CGFloat = 2
 
     public init(currentRoadName: String?) {
@@ -26,6 +26,19 @@ public struct CurrentRoadNameView: View {
     }
 }
 
+/// Any shape behind one type, as `AnyShape` needs iOS 16.
+struct ErasedShape: Shape {
+    private let draw: @Sendable (CGRect) -> Path
+
+    init(_ shape: some Shape) {
+        draw = { shape.path(in: $0) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        draw(rect)
+    }
+}
+
 public extension CurrentRoadNameView {
     /// Sets the interior padding (expanding the buffer around the text).
     func padding(_ padding: EdgeInsets) -> Self {
@@ -37,7 +50,7 @@ public extension CurrentRoadNameView {
     /// Sets the shape for clipping and border stroke.
     func shape(_ shape: some Shape) -> Self {
         var newSelf = self
-        newSelf.shape = AnyShape(shape)
+        newSelf.shape = ErasedShape(shape)
         return newSelf
     }
 

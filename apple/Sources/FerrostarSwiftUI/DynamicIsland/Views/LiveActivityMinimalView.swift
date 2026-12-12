@@ -1,6 +1,7 @@
 import MapKit
 import SwiftUI
 
+@available(iOS 16.2, *)
 struct LiveActivityMinimalView: View {
     let state: TripActivityAttributes.ContentState
     let distanceFormatter: Formatter
@@ -20,6 +21,7 @@ struct LiveActivityMinimalView: View {
     }
 }
 
+@available(iOS 16.2, *)
 #Preview {
     LiveActivityMinimalView(
         state: .init(

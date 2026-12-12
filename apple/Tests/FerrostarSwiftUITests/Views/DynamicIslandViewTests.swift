@@ -6,6 +6,8 @@ import XCTest
 @testable import FerrostarCoreFFI
 @testable import FerrostarSwiftUI
 
+/// 44 the Dynamic Island's views need iOS 16.2, above the package's iOS 15 floor
+@available(iOS 16.2, *)
 final class DynamicIslandViewTests: XCTestCase {
     /// A locale-pinned distance formatter for deterministic snapshot output.
     private let testDistanceFormatter: MKDistanceFormatter = {
