@@ -4,8 +4,6 @@ public struct SpeedLimitView: View {
     /// The speed limit sign style toggling method. This is used to
     /// define the method for swapping between USStyle & ViennaConvention
     public enum SignageStyle {
-        // TODO: Add improved automatic methods (e.g. route admins, etc)
-
         /// Only use the MUTCD style (mostly in the US)
         case mutcdStyle
 

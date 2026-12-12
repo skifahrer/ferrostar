@@ -43,7 +43,7 @@ public extension NavigationState {
         )
     }
 
-    static func modifiedPedestrianExample(droppingNWaypoints n: Int) -> NavigationState {
+    static func modifiedPedestrianExample(droppingNWaypoints count: Int) -> NavigationState {
         let userLocation = UserLocation(
             coordinates: samplePedestrianWaypoints.first!,
             horizontalAccuracy: 10,
@@ -52,7 +52,7 @@ public extension NavigationState {
             speed: Speed(value: 0, accuracy: 2)
         )
 
-        let remainingLocations = Array(samplePedestrianWaypoints.dropFirst(n))
+        let remainingLocations = Array(samplePedestrianWaypoints.dropFirst(count))
         let lastUserLocation = remainingLocations.first!
 
         return NavigationState(
@@ -61,34 +61,7 @@ public extension NavigationState {
                 userLocation: userLocation,
                 snappedUserLocation: userLocation,
                 remainingSteps: [
-                    RouteStep(
-                        geometry: [lastUserLocation],
-                        distance: 100,
-                        duration: 99,
-                        roadName: "Jefferson St.",
-                        exits: [],
-                        instruction: "Walk west on Jefferson St.",
-                        visualInstructions: [
-                            VisualInstruction(
-                                primaryContent: VisualInstructionContent(
-                                    text: "Hyde Street",
-                                    maneuverType: .turn,
-                                    maneuverModifier: .left,
-                                    roundaboutExitDegrees: nil,
-                                    laneInfo: nil,
-                                    exitNumbers: []
-                                ),
-                                secondaryContent: nil,
-                                subContent: nil,
-                                triggerDistanceBeforeManeuver: 42.0
-                            ),
-                        ],
-                        spokenInstructions: [],
-                        annotations: nil,
-                        incidents: [],
-                        drivingSide: .left,
-                        roundaboutExitNumber: nil
-                    ),
+                    sampleStep(at: lastUserLocation),
                 ],
                 remainingWaypoints: [],
                 progress: TripProgress(
@@ -109,6 +82,37 @@ public extension NavigationState {
             ),
             routeGeometry: samplePedestrianWaypoints,
             isCalculatingNewRoute: false
+        )
+    }
+
+    private static func sampleStep(at location: GeographicCoordinate) -> RouteStep {
+        RouteStep(
+            geometry: [location],
+            distance: 100,
+            duration: 99,
+            roadName: "Jefferson St.",
+            exits: [],
+            instruction: "Walk west on Jefferson St.",
+            visualInstructions: [
+                VisualInstruction(
+                    primaryContent: VisualInstructionContent(
+                        text: "Hyde Street",
+                        maneuverType: .turn,
+                        maneuverModifier: .left,
+                        roundaboutExitDegrees: nil,
+                        laneInfo: nil,
+                        exitNumbers: []
+                    ),
+                    secondaryContent: nil,
+                    subContent: nil,
+                    triggerDistanceBeforeManeuver: 42.0
+                ),
+            ],
+            spokenInstructions: [],
+            annotations: nil,
+            incidents: [],
+            drivingSide: .left,
+            roundaboutExitNumber: nil
         )
     }
 }

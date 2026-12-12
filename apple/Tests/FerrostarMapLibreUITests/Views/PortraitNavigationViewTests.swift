@@ -4,9 +4,8 @@ import XCTest
 @testable import FerrostarMapLibreUI
 
 final class PortraitNavigationViewTests: XCTestCase {
-    // TODO: This needs a fixed reference date for now. See TripProgressViewTests.
-    //       The reason we haven't solved this is, it needs to be propagated through
-    //       a much larger stack of views in this case.
+    // No snapshot: it needs a fixed reference date (see TripProgressViewTests), which would
+    // have to pass through the whole stack of views.
 //    func testDefault() {
 //        assertView(frame: CGSize(width: 350, height: 700)) {
 //            PortraitNavigationView(

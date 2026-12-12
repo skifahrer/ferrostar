@@ -50,10 +50,6 @@ public struct FerrostarWidget: Widget {
                     .frame(maxHeight: .infinity)
                 }
 
-                // TODO: End Navigation if Arrived
-//                DynamicIslandExpandedRegion(.bottom) {
-//
-//                }
             } compactLeading: {
                 LiveActivityManeuverImage(state: context.state)
             } compactTrailing: {

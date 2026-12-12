@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// This view will display the maneuver icon using the public domain
 /// icons from Mapbox.
-public struct DefaultIconographyManeuverInstructionView: View {
+public struct DefaultIconographyManeuverView: View {
     private let text: String
     private let maneuverType: ManeuverType?
     private let maneuverModifier: ManeuverModifier?
@@ -55,14 +55,14 @@ public struct DefaultIconographyManeuverInstructionView: View {
                 )
                 .frame(maxWidth: 48)
                 // REVIEW: without this, the first image in the vstack was rendering very small. Curiously subsequent items in the vstack looked reasonable.
-                .aspectRatio(contentMode: .fill)
+                .scaledToFill()
             }
         }
     }
 }
 
 #Preview("Default formatter") {
-    DefaultIconographyManeuverInstructionView(
+    DefaultIconographyManeuverView(
         text: "Merge Left onto Something",
         maneuverType: .merge,
         maneuverModifier: .left,
@@ -76,7 +76,7 @@ public struct DefaultIconographyManeuverInstructionView: View {
     formatter.locale = Locale(identifier: "en-US")
     formatter.units = .imperial
 
-    return DefaultIconographyManeuverInstructionView(
+    return DefaultIconographyManeuverView(
         text: "Merge Left onto Something",
         maneuverType: .merge,
         maneuverModifier: .left,
@@ -90,7 +90,7 @@ public struct DefaultIconographyManeuverInstructionView: View {
     formatter.locale = Locale(identifier: "de-DE")
     formatter.units = .metric
 
-    return DefaultIconographyManeuverInstructionView(
+    return DefaultIconographyManeuverView(
         text: "Merge Left onto Something",
         maneuverType: .merge,
         maneuverModifier: .left,
@@ -104,7 +104,7 @@ public struct DefaultIconographyManeuverInstructionView: View {
     formatter.locale = Locale(identifier: "en-GB")
     formatter.units = .imperialWithYards
 
-    return DefaultIconographyManeuverInstructionView(
+    return DefaultIconographyManeuverView(
         text: "Merge Left onto Something",
         maneuverType: .merge,
         maneuverModifier: .left,

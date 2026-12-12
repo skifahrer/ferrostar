@@ -14,8 +14,8 @@ import SwiftUI
 /// ``DynamicallyOrientingNavigationView``.
 public struct NavigationMapView: View {
     @Environment(\.mapContentInset) private var hostMapContentInset
-    @Environment(\.navigationMapViewRouteOverlayConfiguration) private var routeConfig
-    @Environment(\.navigationMapViewContentInsetConfiguration) private var contentInsetConfig
+    @Environment(\.navigationMapViewRouteOverlayConfig) private var routeConfig
+    @Environment(\.navigationMapViewContentInsetConfig) private var contentInsetConfig
 
     let styleURL: URL
     var mapViewContentInset: UIEdgeInsets = .zero
@@ -23,8 +23,6 @@ public struct NavigationMapView: View {
     var onUserTrackingModeChanged: (MLNUserTrackingMode, Bool) -> Void
     let userLayers: [StyleLayerDefinition]
     let activity: MapActivity
-
-    // TODO: Configurable camera and user "puck" rotation modes
 
     private let navigationState: NavigationState?
     private let locationManagerConfiguration: NavigationLocationManagerConfiguration?
@@ -73,7 +71,6 @@ public struct NavigationMapView: View {
                 locationManager: activeLocationManager,
                 activity: activity
             ) {
-                // TODO: Create logic and style for route previews. Unless ferrostarCore will handle this internally.
                 routeConfig.routeOverlay(navigationState)
 
                 updateCameraIfNeeded()
@@ -142,7 +139,6 @@ public struct NavigationMapView: View {
 }
 
 #Preview("Navigation Map View") {
-    // TODO: Make map URL configurable but gitignored
     let state = NavigationState.modifiedPedestrianExample(droppingNWaypoints: 4)
 
     guard case let .navigating(_, _, snappedUserLocation: userLocation, _, _, _, _, _, _, _, _) = state.tripState else {

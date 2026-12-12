@@ -6,7 +6,7 @@ import XCTest
 final class DefaultManeuverInstructionViewTests: XCTestCase {
     func testDefaultManeuverInstructionViewUS() {
         assertView {
-            DefaultIconographyManeuverInstructionView(
+            DefaultIconographyManeuverView(
                 text: "Merge Left onto Something",
                 maneuverType: .merge,
                 maneuverModifier: .left,
@@ -20,7 +20,7 @@ final class DefaultManeuverInstructionViewTests: XCTestCase {
 
     func testDefaultManeuverInstructionViewDE() {
         assertView {
-            DefaultIconographyManeuverInstructionView(
+            DefaultIconographyManeuverView(
                 text: "Links einfädeln",
                 maneuverType: .merge,
                 maneuverModifier: .left,

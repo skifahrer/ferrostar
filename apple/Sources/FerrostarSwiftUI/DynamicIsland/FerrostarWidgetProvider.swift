@@ -67,7 +67,7 @@ public class FerrostarWidgetProvider: WidgetProviding {
             logger.debug("Alert w/ \(spokenInstruction.text)")
         }
 
-        // TODO: Evaluate Apple Maps (others) to determine the best strategy here.
+        // Alerting each spoken instruction waits on how Apple Maps and others do it.
 //        if let spokenInstruction {
 //            await activity.update(
 //                content,
@@ -95,7 +95,6 @@ public class FerrostarWidgetProvider: WidgetProviding {
     }
 
     private func updateThreshold(for distance: CLLocationDistance) -> CLLocationDistance {
-        // TODO: This could be way nicer, but it get's the job done as a starting point.
         // Progressive scaling: closer to maneuver = more frequent updates
         switch distance {
         case 0 ..< 50: // < 50m: update every 5m

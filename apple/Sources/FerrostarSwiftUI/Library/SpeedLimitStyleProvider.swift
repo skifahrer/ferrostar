@@ -5,7 +5,7 @@ protocol SpeedLimitStyleProviding {
     func useMUTCDStyle() -> Bool
 }
 
-// TODO: Create a location based Provider using:
+// A provider by location would use:
 // MUTCD Signage Regions: https://en.wikipedia.org/wiki/Manual_on_Uniform_Traffic_Control_Devices
 //    US, Canada, Mexico, Belize, Argentina, Bolivia, Brazil, Colombia, Equador, Guyana
 //    Paraguay, Peru, Venezuela, Australia, Thailand.

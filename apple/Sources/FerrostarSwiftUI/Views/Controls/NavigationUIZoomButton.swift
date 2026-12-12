@@ -11,7 +11,7 @@ public struct NavigationUIZoomButton: View {
                 label: {
                     Image(systemName: "plus")
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .scaledToFit()
                         .frame(width: 18, height: 18)
                 }
             )
@@ -25,7 +25,7 @@ public struct NavigationUIZoomButton: View {
                 label: {
                     Image(systemName: "minus")
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .scaledToFit()
                         .frame(width: 18, height: 18)
                 }
             )

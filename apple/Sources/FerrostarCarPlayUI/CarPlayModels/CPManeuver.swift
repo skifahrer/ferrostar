@@ -3,7 +3,7 @@ import FerrostarCore
 import FerrostarCoreFFI
 import FerrostarSwiftUI
 
-private let InstructionKey = "com.stadiamaps.ferrostar.instruction"
+private let instructionKey = "com.stadiamaps.ferrostar.instruction"
 
 extension CPManeuver {
     convenience init(
@@ -16,12 +16,12 @@ extension CPManeuver {
         self.initialTravelEstimates = initialTravelEstimates
         self.instructionVariants = instructionVariants
         self.symbolImage = symbolImage
-        userInfo = [InstructionKey: visualInstruction]
+        userInfo = [instructionKey: visualInstruction]
     }
 
     public var visualInstruction: VisualInstruction? {
         guard let info = userInfo as? [String: Any] else { return nil }
-        return info[InstructionKey] as? VisualInstruction
+        return info[instructionKey] as? VisualInstruction
     }
 }
 

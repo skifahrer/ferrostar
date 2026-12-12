@@ -2,7 +2,7 @@ import CarPlay
 import FerrostarCoreFFI
 import FerrostarSwiftUI
 
-private let RouteKey = "com.stadiamaps.ferrostar.route"
+private let routeKey = "com.stadiamaps.ferrostar.route"
 
 extension CPRouteChoice {
     convenience init(
@@ -16,12 +16,12 @@ extension CPRouteChoice {
             additionalInformationVariants: additionalInformationVariants,
             selectionSummaryVariants: selectionSummaryVariants
         )
-        userInfo = [RouteKey: route]
+        userInfo = [routeKey: route]
     }
 
     public var route: Route? {
         guard let info = userInfo as? [String: Any] else { return nil }
-        return info[RouteKey] as? Route
+        return info[routeKey] as? Route
     }
 }
 
@@ -31,9 +31,7 @@ private extension [Waypoint] {
             throw FerrostarCarPlayError.invalidTrip
         }
 
-        // TODO: We could improve this with an address dictionary/CPPostalAddress if we enhanced
-        //       the optional metadata associated to a ferrostar waypoint. Especially common for
-        //       the origin and destination, less so for intermediate.
+        // A coordinate alone: a waypoint carries no address for a CPPostalAddress.
         let origin = MKMapItem(placemark: MKPlacemark(coordinate: originWaypoint.coordinate.clLocationCoordinate2D))
         let destination =
             MKMapItem(placemark: MKPlacemark(coordinate: destinationWaypoint.coordinate.clLocationCoordinate2D))

@@ -7,7 +7,6 @@ import UIKit
 public protocol RouteStyle {
     var color: UIColor { get }
     var casingColor: UIColor? { get }
-    // TODO: Add route & route casing scaling/diameter?
     var lineCap: LineCap { get }
     var lineJoin: LineJoin { get }
 }

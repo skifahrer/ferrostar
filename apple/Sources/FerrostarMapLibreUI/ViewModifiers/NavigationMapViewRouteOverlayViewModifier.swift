@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - Navigation Route Overlay Config
 
-public struct NavigationMapViewRouteOverlayConfiguration {
+public struct NavigationMapViewRouteOverlayConfig {
     let routeOverlay: (NavigationState?) -> any StyleLayerCollection
 
     @MapViewContentBuilder static func `default`(_ navigationState: NavigationState?) -> some StyleLayerCollection {
@@ -22,29 +22,29 @@ public struct NavigationMapViewRouteOverlayConfiguration {
     }
 }
 
-private struct NavigationMapViewRouteOverlayConfigurationKey: EnvironmentKey {
-    static var defaultValue: NavigationMapViewRouteOverlayConfiguration = .init { navigationState in
-        NavigationMapViewRouteOverlayConfiguration.default(navigationState)
+private struct NavigationMapViewRouteOverlayConfigKey: EnvironmentKey {
+    static var defaultValue: NavigationMapViewRouteOverlayConfig = .init { navigationState in
+        NavigationMapViewRouteOverlayConfig.default(navigationState)
     }
 }
 
 public extension EnvironmentValues {
-    var navigationMapViewRouteOverlayConfiguration: NavigationMapViewRouteOverlayConfiguration {
-        get { self[NavigationMapViewRouteOverlayConfigurationKey.self] }
-        set { self[NavigationMapViewRouteOverlayConfigurationKey.self] = newValue }
+    var navigationMapViewRouteOverlayConfig: NavigationMapViewRouteOverlayConfig {
+        get { self[NavigationMapViewRouteOverlayConfigKey.self] }
+        set { self[NavigationMapViewRouteOverlayConfigKey.self] = newValue }
     }
 }
 
 // MARK: - Navigation Map Content Insets Modifier
 
-private struct NavigationMapViewRouteOverlayViewModifier: ViewModifier {
+private struct NavigationMapViewRouteOverlayModifier: ViewModifier {
     let routeOverlay: ((NavigationState?) -> any StyleLayerCollection)?
 
     func body(content: Content) -> some View {
         content
-            .transformEnvironment(\.navigationMapViewRouteOverlayConfiguration) { config in
+            .transformEnvironment(\.navigationMapViewRouteOverlayConfig) { config in
                 // Merge new configuration with existing, prioritizing new values
-                config = NavigationMapViewRouteOverlayConfiguration(
+                config = NavigationMapViewRouteOverlayConfig(
                     routeOverlay: routeOverlay ?? config.routeOverlay
                 )
             }
@@ -61,7 +61,7 @@ public extension View {
     func navigationMapViewRouteOverlay(
         @MapViewContentBuilder routeOverlay: @escaping ((NavigationState?) -> some StyleLayerCollection)
     ) -> some View {
-        modifier(NavigationMapViewRouteOverlayViewModifier(
+        modifier(NavigationMapViewRouteOverlayModifier(
             routeOverlay: routeOverlay
         ))
     }
