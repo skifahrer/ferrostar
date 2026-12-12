@@ -12,10 +12,10 @@ extension MKDistanceFormatter.Units {
     func getShortAndLong(for locale: Locale) -> (UnitLength, UnitLength) {
         switch self {
         case .default:
-            switch locale.measurementSystem {
-            case .us:
+            switch LocaleMeasurement(locale) {
+            case .usCustomary:
                 (.feet, .miles)
-            case .uk:
+            case .britishImperial:
                 (.yards, .miles)
             default:
                 (.meters, .kilometers)
@@ -36,10 +36,10 @@ extension MKDistanceFormatter.Units {
     func thresholdForLargeUnit(for locale: Locale) -> CLLocationDistance {
         switch self {
         case .default:
-            switch locale.measurementSystem {
-            case .us:
+            switch LocaleMeasurement(locale) {
+            case .usCustomary:
                 289
-            case .uk:
+            case .britishImperial:
                 300
             default:
                 1000
@@ -50,6 +50,22 @@ extension MKDistanceFormatter.Units {
             300
         default:
             1000
+        }
+    }
+}
+
+/// The locale's measurement system as NSLocale names it, since `Locale.measurementSystem` needs iOS 16.
+enum LocaleMeasurement {
+    case usCustomary, britishImperial, metric
+
+    init(_ locale: Locale) {
+        switch (locale as NSLocale).object(forKey: .measurementSystem) as? String {
+        case "U.S.":
+            self = .usCustomary
+        case "U.K.":
+            self = .britishImperial
+        default:
+            self = .metric
         }
     }
 }

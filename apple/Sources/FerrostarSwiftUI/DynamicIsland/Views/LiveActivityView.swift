@@ -1,6 +1,7 @@
 import MapKit
 import SwiftUI
 
+@available(iOS 16.2, *)
 struct LiveActivityView: View {
     let theme: InstructionRowTheme
     let distanceFormatter: Formatter
@@ -41,6 +42,7 @@ struct LiveActivityView: View {
     }
 }
 
+@available(iOS 16.2, *)
 #Preview {
     LiveActivityView(
         state: .init(

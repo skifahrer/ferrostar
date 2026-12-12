@@ -2,6 +2,7 @@ import ActivityKit
 import CoreLocation
 import FerrostarCoreFFI
 
+@available(iOS 16.2, *)
 struct TripActivityAttributes: ActivityAttributes {
     typealias ContentState = InstructionState
 

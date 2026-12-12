@@ -66,6 +66,8 @@ CHECKS = [
             "FerrostarCore-Package",
             "test",
             "-skipMacroValidation",
+            "-derivedDataPath",
+            ".build/dd",
             "-destination",
             "platform=iOS Simulator,name=iPhone 13",
         ],

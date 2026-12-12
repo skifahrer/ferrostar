@@ -1,5 +1,6 @@
 import SwiftUI
 
+@available(iOS 16.2, *)
 struct LiveActivityManeuverImage: View {
     let state: TripActivityAttributes.ContentState
 
@@ -15,6 +16,7 @@ struct LiveActivityManeuverImage: View {
     }
 }
 
+@available(iOS 16.2, *)
 #Preview {
     LiveActivityManeuverImage(
         state: .init(
@@ -24,6 +26,7 @@ struct LiveActivityManeuverImage: View {
     )
 }
 
+@available(iOS 16.2, *)
 #Preview("minimal") {
     VStack {
         LiveActivityManeuverImage(
