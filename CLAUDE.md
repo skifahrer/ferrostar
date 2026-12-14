@@ -51,7 +51,7 @@ docstring is one sentence; English. No history, examples, commented-out code or 
 separators. Directives, shebangs and licence headers are exempt.
 
 `tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `a6652512c40a66770289fde2074fa433d6d4b1f4d1431fd3aea0dd74eb406f2e`.
+its files: sha256 `fe501f2c3e180e905ec5b756822dfed7eebf28df95da3634de12400d870307ab`.
 
 # Ferrostar
 

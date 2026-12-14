@@ -313,8 +313,11 @@ class CheckTests(unittest.TestCase):
                 return 0, "nakedearth-maps/rikimaps\n"
             return 0, json.dumps([{"number": 7}])
 
-        with mock.patch.object(core, "run", run), mock.patch.object(branch.shutil, "which", lambda _: "/gh"), \
-                mock.patch.object(core, "git", lambda *a: "chore/x"):
+        with (
+            mock.patch.object(core, "run", run),
+            mock.patch.object(branch.shutil, "which", lambda _: "/gh"),
+            mock.patch.object(core, "git", lambda *_: "chore/x"),
+        ):
             self.assertEqual(branch.pull_request()["number"], 7)
         self.assertTrue(asked[-1].endswith("head=nakedearth-maps:chore/x"), asked)
 
