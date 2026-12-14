@@ -187,7 +187,10 @@ def pull_request(given=None):
         return "no gh"
     # 3955 REST, since a cloud session's gh serves no GraphQL and so no `gh pr view`
     head = core.git("branch", "--show-current")
-    status, output = core.run(["gh", "api", f"repos/{{owner}}/{{repo}}/pulls?state=open&head={{owner}}:{head}"])
+    # 4584: a moved repo answers under its old owner, but its pulls match only the new one
+    status, full = states.gh("repos/{owner}/{repo}", "--jq", ".full_name")
+    owner = full.strip().split("/")[0] if status == 0 and full.strip() else "{owner}"
+    status, output = core.run(["gh", "api", f"repos/{{owner}}/{{repo}}/pulls?state=open&head={owner}:{head}"])
     found = json.loads(output) if status == 0 and output.strip() else []
     return found[0] if found else None
 

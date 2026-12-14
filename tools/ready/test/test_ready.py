@@ -304,6 +304,23 @@ class CheckTests(unittest.TestCase):
         finally:
             os.unlink(file.name)
 
+    def test_4584_a_moved_repo_finds_its_pull_request_under_its_new_owner(self):
+        asked = []
+
+        def run(command, **_):
+            asked.append(command[-1])
+            if command[-1] == ".full_name":
+                return 0, "nakedearth-maps/rikimaps\n"
+            return 0, json.dumps([{"number": 7}])
+
+        with (
+            mock.patch.object(core, "run", run),
+            mock.patch.object(branch.shutil, "which", lambda _: "/gh"),
+            mock.patch.object(core, "git", lambda *_: "chore/x"),
+        ):
+            self.assertEqual(branch.pull_request()["number"], 7)
+        self.assertTrue(asked[-1].endswith("head=nakedearth-maps:chore/x"), asked)
+
 
 class ClaudeMdTests(unittest.TestCase):
     """4061 every CLAUDE.md is read whole by each agent, so it stays under 180 lines."""
@@ -709,8 +726,32 @@ class OthersTests(unittest.TestCase):
 
     def test_every_one_of_the_nine_repos_is_listed(self):
         self.assertEqual(len(others.REPOS), 9)
-        self.assertIn("blindspot-maps/maps-core", others.REPOS)
+        self.assertIn("maps-core", others.REPOS)
         self.assertEqual(others.short(others.REPOS[1]), "maptiles")
+        self.assertEqual(others.short("someone/" + others.REPOS[1]), "maptiles")
+
+    def test_4584_the_repos_name_no_owner(self):
+        # 4584 rikimaps and maps-core moved owner, and --others kept reading the old ones
+        self.assertFalse([repo for repo in others.REPOS if "/" in repo])
+
+    def test_4584_each_owner_is_found_where_the_repo_is_now(self):
+        reachable = "nakedearth-maps/rikimaps\nnakedearth-maps/maps-core\nskifahrer/ferrostar"
+
+        def run(command, **_):
+            path = next((part for part in command[2:] if part.startswith(("repos/", "user/"))), "")
+            if path.startswith("user/repos"):
+                return 0, reachable
+            if path == "repos/nakedearth-maps/mapicons":
+                return 0, json.dumps({"full_name": "skifahrer/mapicons"})
+            return 1, ""
+
+        core.run = run
+        found = others.owners("nakedearth-maps/rikimaps")
+        self.assertEqual(found["rikimaps"], "nakedearth-maps/rikimaps")
+        self.assertEqual(found["maps-core"], "nakedearth-maps/maps-core")
+        self.assertEqual(found["ferrostar"], "skifahrer/ferrostar")
+        self.assertEqual(found["mapicons"], "skifahrer/mapicons", "a moved repo is followed")
+        self.assertIsNone(found["schemas"], "a repo found nowhere is said to be unreadable")
 
     def test_a_line_shows_the_state_the_marks_and_the_overlap(self):
         pull = {"number": 7, "title": "It opens", "draft": True, "labels": [{"name": "mac"}, {"name": "coding"}]}

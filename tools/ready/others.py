@@ -6,27 +6,47 @@ import shutil
 import core
 import states
 
+# 4584: by name alone, since repos move between owners; `owners` finds where each is now
 REPOS = (
-    "skifahrer/rikimaps",
-    "tas9ftads9fasd08f7otadsf/sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf",
-    "skifahrer/ferrostar",
-    "skifahrer/maplibre-native",
-    "skifahrer/mapicons",
-    "skifahrer/schemas",
-    "skifahrer/traffic-signs",
-    "tas9ftads9fasd08f7otadsf/si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb",
-    "blindspot-maps/maps-core",
+    "rikimaps",
+    "sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf",
+    "ferrostar",
+    "maplibre-native",
+    "mapicons",
+    "schemas",
+    "traffic-signs",
+    "si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb",
+    "maps-core",
 )
 NAMES = {
-    "tas9ftads9fasd08f7otadsf/sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf": "maptiles",
-    "tas9ftads9fasd08f7otadsf/si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb": "mapeditor-fe",
+    "sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf": "maptiles",
+    "si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb": "mapeditor-fe",
 }
 DONE = "done-full"
 FLAGS = (states.TAKE_ME,)
 
 
 def short(repo):
-    return NAMES.get(repo, repo.split("/")[1])
+    """The name people use for a repo, given as `name` or `owner/name`."""
+    name = repo.split("/")[-1]
+    return NAMES.get(name, name)
+
+
+def owners(here=None):
+    """Each of the nine as `owner/name`: this checkout's, those gh can reach, else beside this one."""
+    found = {}
+    if here:
+        found[here.split("/")[-1]] = here
+    status, output = core.run(["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"])
+    for full in output.split() if status == 0 else []:
+        found.setdefault(full.split("/")[-1], full)
+    for name in REPOS:
+        if name not in found and here:
+            # a repo gh lists nowhere may still answer under this one's owner, or redirect
+            moved = read(f"repos/{here.split('/')[0]}/{name}")
+            if moved:
+                found[name] = moved["full_name"]
+    return {name: found.get(name) for name in REPOS}
 
 
 def read(path):
@@ -48,10 +68,10 @@ def others(changed=(), here=None):
     if not shutil.which("gh"):
         print("No gh here: look at the open pull requests on GitHub.")
         return 1
-    for repo in REPOS:
-        pulls = read(f"repos/{repo}/pulls?state=open&per_page=100")
+    for name, repo in owners(here).items():
+        pulls = read(f"repos/{repo}/pulls?state=open&per_page=100") if repo else None
         if pulls is None:
-            print(f"{short(repo)}: not readable here")
+            print(f"{short(name)}: not readable here")
             continue
         print(f"{short(repo)}: {len(pulls)} open")
         for pull in pulls:
