@@ -1,5 +1,6 @@
 """The branch, its commits and the pull request's words: the rules every repo shares."""
 
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,8 @@ SESSION = re.compile(r"^Session: (?:https://claude\.ai/code/)?session_\w+\s*$", 
 WHERE = ("cloud", "mac", "workflow")
 # 4061 every agent reads CLAUDE.md whole, so its length is held below this
 CLAUDE_MD_LINES = 180
+# 13 what configs rendered into this repo, by each file's sha256
+LOCK = ".configs-lock.json"
 # 3891 `local`, the other repos' word for a Mac, counts as `mac`
 SAME_PLACE = {"local": "mac"}
 
@@ -143,6 +146,28 @@ def claude_md_sizes():
     return sizes
 
 
+def lock_faults(root):
+    """13 each file the configs lock names that is missing or hashes otherwise: edited by hand."""
+    path = os.path.join(root, LOCK)
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as file:
+            files = dict(json.load(file)["files"])
+    except (ValueError, KeyError, TypeError):
+        return [f"{LOCK} is not configs' lock: let the next sync write it again"]
+    faults = []
+    for name, expected in sorted(files.items()):
+        full = os.path.join(root, name)
+        if not os.path.isfile(full):
+            faults.append(f"{name} is gone, yet configs syncs it: delete it in configs, not here")
+            continue
+        with open(full, "rb") as file:
+            if hashlib.sha256(file.read()).hexdigest() != expected:
+                faults.append(f"{name} differs from configs: edit it in configs (tools/ready/, shared/ or repos/)")
+    return faults
+
+
 def merge_faults(base):
     """The files HEAD conflicts in with the default branch as it is now on origin; none when it merges."""
     core.git("fetch", "--quiet", "origin", base)
@@ -230,4 +255,6 @@ def check(report, base, given=None):
             report.warn("pull request's words", warning)
     report.judge("commits", commit_faults(commits_on_branch(base)))
     report.judge("CLAUDE.md size", claude_md_faults(claude_md_sizes()), f"under {CLAUDE_MD_LINES} lines")
+    locked = os.path.isfile(os.path.join(core.ROOT, LOCK))
+    report.judge("synced files", lock_faults(core.ROOT), "as configs rendered them" if locked else "none yet")
     return request

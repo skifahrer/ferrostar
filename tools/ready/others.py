@@ -1,4 +1,4 @@
-"""The open pull requests of all nine repos, and merging one that unblocks the others."""
+"""The open pull requests of the nine repos and configs, and merging one that unblocks the others."""
 
 import json
 import shutil
@@ -8,38 +8,50 @@ import states
 
 # 4584: by name alone, since repos move between owners; `owners` finds where each is now
 REPOS = (
-    "rikimaps",
+    "app-rikimaps",
     "sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf",
     "ferrostar",
     "maplibre-native",
-    "mapicons",
+    "icons",
     "schemas",
     "traffic-signs",
     "si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb",
-    "maps-core",
+    "app-core",
+    "configs",
 )
 NAMES = {
     "sad7tfs9fnnsdfhdnsf8aosdnfladhsgfia76w4fhasdf": "maptiles",
     "si7yfb9sadytvds7yoado87fndosirnfaosdvadnoiaydnsghb": "mapeditor-fe",
+    "app-rikimaps": "rikimaps",
+    "app-core": "maps-core",
+    "icons": "mapicons",
 }
+# 13 a checkout cloned before a rename still calls its repo by the old name
+FORMER = {"rikimaps": "app-rikimaps", "maps-core": "app-core", "mapicons": "icons"}
 DONE = "done-full"
 FLAGS = (states.TAKE_ME,)
 
 
+def current(repo):
+    """The name a repo, given as `name` or `owner/name`, carries on GitHub now."""
+    name = repo.split("/")[-1]
+    return FORMER.get(name, name)
+
+
 def short(repo):
     """The name people use for a repo, given as `name` or `owner/name`."""
-    name = repo.split("/")[-1]
+    name = current(repo)
     return NAMES.get(name, name)
 
 
 def owners(here=None):
-    """Each of the nine as `owner/name`: this checkout's, those gh can reach, else beside this one."""
+    """Each repo as `owner/name`: this checkout's, those gh can reach, else beside this one."""
     found = {}
     if here:
-        found[here.split("/")[-1]] = here
+        found[current(here)] = here
     status, output = core.run(["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"])
     for full in output.split() if status == 0 else []:
-        found.setdefault(full.split("/")[-1], full)
+        found.setdefault(current(full), full)
     for name in REPOS:
         if name not in found and here:
             # a repo gh lists nowhere may still answer under this one's owner, or redirect
