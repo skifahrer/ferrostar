@@ -71,8 +71,8 @@ warns while one is on.
 
 Agents work side by side, so each keeps an eye on the others' PRs: when it starts, before each
 ready run, while it waits or is blocked, and at least every half hour of a long task.
-`tools/ready/ready.py --others` lists the open PRs of all nine repos with their state, and for
-this repo how many of the branch's files each changes too. Look for:
+`tools/ready/ready.py --others` lists the open PRs of the nine repos and configs with their state,
+and for this repo how many of the branch's files each changes too. Look for:
 
 - a PR that fixes what fails or blocks yours (a broken test, a check, a pin): wait for it, or build
   on its branch, instead of fixing the same thing twice;

@@ -75,7 +75,7 @@ def parse(argv):
     parser.add_argument("--paint", action="store_true", help="make or recolour every state, mark, place and flag label")
     parser.add_argument("--hand-over", action="store_true", help="label the unfinished pull request `take me`")
     parser.add_argument("--take-over", action="store_true", help="take `take me` off and show the continuation")
-    parser.add_argument("--others", action="store_true", help="list the open PRs of all nine repos")
+    parser.add_argument("--others", action="store_true", help="list the open PRs of the nine repos and configs")
     parser.add_argument("--merge-unblocking", type=int, metavar="PR", help="merge a done-full PR the others wait on")
     parser.add_argument("--because", default="", help="with --merge-unblocking, what it unblocks")
     parser.add_argument("--runs", action="store_true", help="list the ready runs going on, from every tree")

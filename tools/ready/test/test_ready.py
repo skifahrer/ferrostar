@@ -506,6 +506,65 @@ class TimingTests(unittest.TestCase):
         self.assertIn("not installed", output)
 
 
+class LockTests(unittest.TestCase):
+    """13 a file configs syncs is edited in configs, so ready fails one changed by hand."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = self.folder.name
+        self.write("CLAUDE.md", b"rules\n")
+        os.makedirs(os.path.join(self.root, "tools"))
+        self.write("tools/ready.py", b"print()\n")
+        files = {name: hashlib.sha256(data).hexdigest() for name, data in self.files.items()}
+        self.write(branch.LOCK, json.dumps({"configs": "abc", "files": files}).encode())
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def write(self, name, data):
+        self.files = {**getattr(self, "files", {}), name: data}
+        with open(os.path.join(self.root, name), "wb") as file:
+            file.write(data)
+
+    # 13 the files as configs rendered them pass
+    def test_13_files_as_rendered_pass(self):
+        self.assertEqual(branch.lock_faults(self.root), [])
+
+    # 13 a repo configs has not synced yet has no lock, and nothing is checked
+    def test_13_no_lock_no_faults(self):
+        os.unlink(os.path.join(self.root, branch.LOCK))
+        self.assertEqual(branch.lock_faults(self.root), [])
+
+    # 13 a hand edit names the file and where to edit it instead
+    def test_13_a_hand_edit_fails(self):
+        self.write("CLAUDE.md", b"rules, edited here\n")
+        faults = branch.lock_faults(self.root)
+        self.assertEqual(len(faults), 1)
+        self.assertTrue(faults[0].startswith("CLAUDE.md differs from configs: edit it in configs"), faults)
+
+    # 13 a synced file deleted by hand fails too
+    def test_13_a_deleted_file_fails(self):
+        os.unlink(os.path.join(self.root, "tools/ready.py"))
+        self.assertEqual(
+            branch.lock_faults(self.root),
+            ["tools/ready.py is gone, yet configs syncs it: delete it in configs, not here"],
+        )
+
+    # 13 a lock that is not JSON, or lacks its files, is one fault, not a crash
+    def test_13_a_broken_lock_fails_once(self):
+        for broken in (b"{", b"{}", b"[]", b'{"files": 3}'):
+            with self.subTest(broken=broken):
+                self.write(branch.LOCK, broken)
+                faults = branch.lock_faults(self.root)
+                self.assertEqual(len(faults), 1)
+                self.assertIn("is not configs' lock", faults[0])
+
+    # 13 files the lock does not name are this repo's own and are left alone
+    def test_13_unlocked_files_are_free(self):
+        self.write("notes.md", b"mine\n")
+        self.assertEqual(branch.lock_faults(self.root), [])
+
+
 class SharedTests(unittest.TestCase):
     """3728 the shared files are the same in all nine repos."""
 
@@ -706,7 +765,7 @@ UNBLOCKING = {
 
 
 class OthersTests(unittest.TestCase):
-    """4217 the open PRs of all nine repos, and a PR that unblocks them merged by an agent."""
+    """4217 the open PRs of the nine repos and configs, and a PR that unblocks them merged by an agent."""
 
     def setUp(self):
         self.asked = []
@@ -724,34 +783,47 @@ class OthersTests(unittest.TestCase):
     def tearDown(self):
         core.run, others.shutil.which = self.saved
 
-    def test_every_one_of_the_nine_repos_is_listed(self):
-        self.assertEqual(len(others.REPOS), 9)
-        self.assertIn("maps-core", others.REPOS)
+    # 13 configs is the tenth, and the repos go by the names they carry now
+    def test_13_the_nine_repos_and_configs_are_listed(self):
+        self.assertEqual(len(others.REPOS), 10)
+        self.assertIn("configs", others.REPOS)
+        self.assertIn("app-core", others.REPOS)
         self.assertEqual(others.short(others.REPOS[1]), "maptiles")
         self.assertEqual(others.short("someone/" + others.REPOS[1]), "maptiles")
+        self.assertEqual(others.short("nakedearth-maps/app-rikimaps"), "rikimaps")
+        self.assertEqual(others.short("icons"), "mapicons")
+
+    # 13 a checkout cloned before the rename names its repo the old way, and still finds it
+    def test_13_a_former_name_is_the_repo_s_current_one(self):
+        self.assertEqual(others.current("skifahrer/rikimaps"), "app-rikimaps")
+        self.assertEqual(others.current("maps-core"), "app-core")
+        self.assertEqual(others.current("nakedearth-maps/configs"), "configs")
+        self.assertEqual(others.short("skifahrer/mapicons"), "mapicons")
 
     def test_4584_the_repos_name_no_owner(self):
         # 4584 rikimaps and maps-core moved owner, and --others kept reading the old ones
         self.assertFalse([repo for repo in others.REPOS if "/" in repo])
 
+    # 13 the owners are looked up by the current names, an old-named checkout's too
     def test_4584_each_owner_is_found_where_the_repo_is_now(self):
-        reachable = "nakedearth-maps/rikimaps\nnakedearth-maps/maps-core\nskifahrer/ferrostar"
+        reachable = "nakedearth-maps/app-rikimaps\nnakedearth-maps/app-core\nskifahrer/ferrostar"
 
         def run(command, **_):
             path = next((part for part in command[2:] if part.startswith(("repos/", "user/"))), "")
             if path.startswith("user/repos"):
                 return 0, reachable
-            if path == "repos/nakedearth-maps/mapicons":
-                return 0, json.dumps({"full_name": "skifahrer/mapicons"})
+            if path == "repos/skifahrer/icons":
+                return 0, json.dumps({"full_name": "nakedearth-maps/icons"})
             return 1, ""
 
         core.run = run
-        found = others.owners("nakedearth-maps/rikimaps")
-        self.assertEqual(found["rikimaps"], "nakedearth-maps/rikimaps")
-        self.assertEqual(found["maps-core"], "nakedearth-maps/maps-core")
+        found = others.owners("skifahrer/rikimaps")
+        self.assertEqual(found["app-rikimaps"], "skifahrer/rikimaps", "this checkout's own is kept")
+        self.assertEqual(found["app-core"], "nakedearth-maps/app-core")
         self.assertEqual(found["ferrostar"], "skifahrer/ferrostar")
-        self.assertEqual(found["mapicons"], "skifahrer/mapicons", "a moved repo is followed")
+        self.assertEqual(found["icons"], "nakedearth-maps/icons", "a moved repo is followed")
         self.assertIsNone(found["schemas"], "a repo found nowhere is said to be unreadable")
+        self.assertNotIn("rikimaps", found)
 
     def test_a_line_shows_the_state_the_marks_and_the_overlap(self):
         pull = {"number": 7, "title": "It opens", "draft": True, "labels": [{"name": "mac"}, {"name": "coding"}]}
