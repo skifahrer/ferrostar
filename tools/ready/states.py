@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The state a pull request is in, one label at a time from red to green, where it was booked, and `take me`."""
 
 import colorsys

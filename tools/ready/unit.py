@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The unit part: the repo's unit tests, for what the branch changed."""
 
 import core

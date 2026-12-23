@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The ready runs going on this machine, one per pull request, in a file every tree shares."""
 
 import contextlib

@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The branch, its commits and the pull request's words: the rules every repo shares."""
 
 import hashlib
@@ -196,8 +197,21 @@ def changed_paths(base):
     return [path for path in core.git("diff", "--name-only", fork, "HEAD").splitlines() if path]
 
 
+def imported_tips(base):
+    """The tips this branch merged whose history shares nothing with the default branch."""
+    merges = core.git("rev-list", "--first-parent", "--merges", "--parents", f"origin/{base}..HEAD")
+    return [
+        parent
+        for line in merges.splitlines()
+        for parent in line.split()[2:]
+        if core.run(["git", "merge-base", f"origin/{base}", parent])[0] == 1
+    ]
+
+
 def commits_on_branch(base):
-    raw = core.git("log", "--format=%s%x1f%an <%ae>%x1f%b%x1f%P%x1e", f"origin/{base}..HEAD")
+    # 53 an imported history keeps its authors and words: they were judged where written
+    imported = [f"^{tip}" for tip in imported_tips(base)]
+    raw = core.git("log", "--format=%s%x1f%an <%ae>%x1f%b%x1f%P%x1e", f"origin/{base}..HEAD", *imported)
     # Python's strip takes the separators for space, so an empty body loses its field.
     entries = [([part.strip() for part in entry.split("\x1f")] + ["", "", ""])[:4] for entry in raw.split("\x1e")]
     return [(subject, author, body, len(parents.split()) > 1) for subject, author, body, parents in entries if subject]
