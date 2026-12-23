@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The build part: the repo's builds, which wait until nothing cheaper failed."""
 
 import core

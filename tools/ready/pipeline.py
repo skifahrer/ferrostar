@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """A workflow/ or action/ branch: its pipeline's validation in place of the repo's own checks."""
 
 import os

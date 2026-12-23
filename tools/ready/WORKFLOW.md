@@ -1,8 +1,10 @@
+<!-- Generated from nakedearth-maps/configs: edit there. -->
 # Workflow
 
-The detail behind CLAUDE.md's shared rules, the same in all nine repos (rikimaps, maptiles,
-ferrostar, maplibre-native, mapicons, schemas, traffic-signs, mapeditor-fe, maps-core) and held to
-the hash CLAUDE.md names, like the rest of `tools/ready/` but `custom/`.
+The detail behind CLAUDE.md's shared rules, the same in all thirteen repos (rikimaps, maptiles,
+ferrostar, maplibre-native, mapicons, schemas, traffic-signs, mapeditor-fe, maps-core, mapsons,
+ui, ios, android) and rendered from configs with the rest of `tools/ready/` but `custom/`: edit it
+there.
 
 ## Booking
 
@@ -71,7 +73,7 @@ warns while one is on.
 
 Agents work side by side, so each keeps an eye on the others' PRs: when it starts, before each
 ready run, while it waits or is blocked, and at least every half hour of a long task.
-`tools/ready/ready.py --others` lists the open PRs of the nine repos and configs with their state,
+`tools/ready/ready.py --others` lists the open PRs of the thirteen repos and configs with their state,
 and for this repo how many of the branch's files each changes too. Look for:
 
 - a PR that fixes what fails or blocks yours (a broken test, a check, a pin): wait for it, or build
@@ -102,6 +104,8 @@ run before the parts, so it costs seconds, not the minutes of a lint or build.
   before a long check that asks (`merges_first`, or `core.still_merges` in a repo's own part:
   rikimaps' Release build, after the clean build's minutes). Merge
   `origin/<default>` in (never rebase), fix, push and run again.
+- Commits a merge brings from a history sharing nothing with the default branch (another
+  repository's files moved with their history) keep their authors and words, unchecked.
 - After each of those merge checks it reads the free disk: a full run on a Mac outside CI stops
   under 15 GB free, since a full disk fails the clean or Release build midway. Free old `.build`
   trees, DerivedData and simulators, then run again. Under 20 GB free such a run goes on but
@@ -160,7 +164,9 @@ A rule with many inputs gets a table of cases, one row each, so a missing edge s
 
 ## Plans
 
-- A plan's code is three letters from its name (a routing update `RTU`), unique across the nine
+- A new plan goes in configs' `plans/<app>/`, not in a repo: start from `plans/_template.md`,
+  follow `standards/plans.md` and change it by a `plan/` PR there.
+- A plan's code is three letters from its name (a routing update `RTU`), unique across the thirteen
   repos: it writes `Code: RTU` under its title, taken only when no plan in any repo has it.
 - Steps are `<code>-<NNN><runner>`, numbered from `001`, runner `C` for a cloud session or `M` for
   a Mac: `RTU-123C`. A step a cloud session can do, leaving a Mac only to check it, is `C`.

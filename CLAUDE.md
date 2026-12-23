@@ -1,8 +1,11 @@
+<!-- Generated from nakedearth-maps/configs: edit there. -->
 # Shared rules
 
-The same in all nine repos (rikimaps, maptiles, ferrostar, maplibre-native, mapicons, schemas,
-traffic-signs, mapeditor-fe, maps-core): change them together. `tools/ready/WORKFLOW.md` has the
-detail on booking, labels, ready and plans; read it before booking. Each repo's own rules follow.
+The same in all thirteen repos (rikimaps, maptiles, ferrostar, maplibre-native, mapicons,
+schemas, traffic-signs, mapeditor-fe, maps-core, mapsons, ui, ios, android), rendered from
+`nakedearth-maps/configs`.
+`tools/ready/WORKFLOW.md` has the detail on booking, labels, ready and plans; read it before
+booking. Each repo's own rules follow.
 
 ## Order of work
 
@@ -35,8 +38,13 @@ detail on booking, labels, ready and plans; read it before booking. Each repo's 
 - One PR per feature, opened unasked. Only skifahrer merges; a merged PR takes no more commits.
   But a PR that unblocks the others (a fix to what fails their tests), once ready and `done-full`,
   an agent merges: `ready.py --merge-unblocking <pr> --because "…"`, which comments why.
+- Synced files (`CLAUDE.md`, `.claude/`, `tools/ready/` but `custom/`) change only in configs,
+  never riding along: book a configs PR and name it in your PR's `Before ready:`. Its sync PR
+  (`chore/sync-configs`) brings the change and merges itself once its ready passes.
+  When GitHub's billing stops the sync workflow, run it by hand for the repos you reach:
+  `tools/sync.py <repo> --apply --ready` in configs.
 - Watch the open PRs (`ready.py --others`): on starting, before ready, when blocked, half-hourly.
-- A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the nine repos (`WORKFLOW.md`).
+- A plan's steps are `<ABC>-<NNN><C|M>`, its code unique across the thirteen repos (`WORKFLOW.md`).
 
 ## Tests and comments
 
@@ -49,9 +57,6 @@ that needs it.
 Comment only why, where the code can't say it: under 90 characters, three lines at most; a
 docstring is one sentence; English. No history, examples, commented-out code or decorative
 separators. Directives, shebangs and licence headers are exempt.
-
-`tools/ready/` but `custom/` is the same in all nine repos: change it in all, then this sha256 of
-its files: sha256 `d1653e9bcb53073f223d725bd98439aa965308523706522e5d206095c20dee97`.
 
 # Ferrostar
 

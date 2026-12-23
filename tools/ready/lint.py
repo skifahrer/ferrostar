@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """The lint part: ready's own tests when ready changed, then the repo's lint and format checks."""
 
 import glob

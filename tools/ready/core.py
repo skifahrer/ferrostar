@@ -1,3 +1,4 @@
+# Generated from nakedearth-maps/configs: edit there.
 """What every part of ready shares: a check, running one, the report and its verdict."""
 
 import contextlib
