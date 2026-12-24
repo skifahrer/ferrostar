@@ -564,6 +564,31 @@ class TimingTests(unittest.TestCase):
         self.assertIn("not installed", output)
 
 
+class HintTests(unittest.TestCase):
+    """127 gh printed a hint for agents beside its JSON, and a merge stopped on it."""
+
+    def answer(self, script, name="gh"):
+        with tempfile.TemporaryDirectory() as folder:
+            tool = os.path.join(folder, name)
+            with open(tool, "w") as file:
+                file.write(f"#!/bin/sh\n{script}\n")
+            os.chmod(tool, 0o700)
+            with mock.patch.dict(os.environ, {"PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}):
+                return core.run([name, "api", "repos/x"])
+
+    # 127
+    def test_a_hint_beside_gh_s_answer_is_not_part_of_it(self):
+        self.assertEqual(self.answer("echo 'hint: wait' >&2; echo '{}'"), (0, "{}\n"))
+
+    # 127 why gh failed is still said
+    def test_gh_s_error_is_kept_when_it_fails(self):
+        self.assertEqual(self.answer("echo '{}'; echo 'HTTP 404' >&2; exit 1"), (1, "{}\nHTTP 404\n"))
+
+    # 127 a test's or a build's warnings stay in its log
+    def test_other_tools_keep_their_warnings(self):
+        self.assertEqual(self.answer("echo 'warning: w' >&2", name="some-tool"), (0, "warning: w\n"))
+
+
 class LockTests(unittest.TestCase):
     """13 a file configs syncs is edited in configs, so ready fails one changed by hand."""
 

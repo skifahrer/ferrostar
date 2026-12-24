@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -145,12 +146,23 @@ def took(seconds):
 
 def run(command, log=None, env=None, shown=None, limit=None):
     """(exit status, output), stopped after `limit` seconds; `shown(line)` prints a line as it comes."""
+    if command[0] != "gh":
+        return joined(command, log, env, shown, limit)
+    # 127 gh adds hints for agents to stderr, which must not end up in the JSON read from it
+    with tempfile.TemporaryFile("w+") as apart:
+        status, output = joined(command, log, env, shown, limit, errors=apart)
+        apart.seek(0)
+        return status, output + (apart.read() if status != 0 else "")
+
+
+def joined(command, log=None, env=None, shown=None, limit=None, *, errors=subprocess.STDOUT):
+    """`run`, its errors among the output unless `errors` is a file of their own."""
     try:
         process = subprocess.Popen(
             command,
             cwd=ROOT,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=errors,
             text=True,
             env={**os.environ, **(env or {})},
             start_new_session=True,
