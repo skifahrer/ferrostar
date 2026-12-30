@@ -240,8 +240,9 @@ def start_report(args):
     if not args.whole or args.list:
         return core.Report()
     head, flags = core.git("rev-parse", "HEAD"), ["--basic"] * args.basic + ["--docs"] * args.docs
-    resumed, why = core.resumable(head, flags) if args.resume else ([], "")
-    report = core.Report(resumed=resumed, keep=core.progress_of(head, flags))
+    resumed, before, moved, why = core.resumable(head, flags) if args.resume else ([], [], [], "")
+    keep = core.progress_of(head, flags)
+    report = core.Report(resumed=resumed, keep=keep, passed_before=before, moved=moved)
     report.keep(report)
     if why:
         report.warn("resume", why)
