@@ -7,8 +7,10 @@ import os
 import re
 import shutil
 
+import belongs
 import core
 import states
+import versions
 
 KINDS = ("feature", "bug", "bugfix", "hang", "perf", "plan", "docs", "dependency", "chore", "workflow", "action")
 AUTHOR = "skifahrer <generator@mydevelops.com>"
@@ -271,4 +273,6 @@ def check(report, base, given=None):
     report.judge("CLAUDE.md size", claude_md_faults(claude_md_sizes()), f"under {CLAUDE_MD_LINES} lines")
     locked = os.path.isfile(os.path.join(core.ROOT, LOCK))
     report.judge("synced files", lock_faults(core.ROOT), "as configs rendered them" if locked else "none yet")
+    versions.check(report, f"origin/{base}")
+    belongs.check(report, f"origin/{base}", (request or {}).get("body"))
     return request

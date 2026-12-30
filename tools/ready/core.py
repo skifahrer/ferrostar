@@ -204,9 +204,12 @@ def git(*arguments):
 
 
 class Report:
-    """The checks' verdicts, each numbered in the order it came; `resumed` names those to skip."""
+    """The checks' verdicts, each numbered in the order it came; `resumed` names those to skip.
 
-    def __init__(self, clock=time.monotonic, resumed=(), keep=None, watch=None):
+    `passed_before` and `moved` are what passed on another commit, and the paths changed since.
+    """
+
+    def __init__(self, clock=time.monotonic, resumed=(), keep=None, watch=None, *, passed_before=(), moved=()):
         self.failed = []
         self.left = []
         self.spared = []
@@ -214,6 +217,8 @@ class Report:
         self.passes = []
         self.skipped = []
         self.resumed = list(resumed)
+        self.passed_before = list(passed_before)
+        self.moved = list(moved)
         self.keep = keep
         # 4486 told the step now running and each verdict line, for the runs file trees share
         self.watch = watch
@@ -245,9 +250,11 @@ class Report:
         if self.keep:
             self.keep(self)
 
-    def done(self, what):
+    def done(self, what, check=None):
         """4275 whether a resumed run skips `what`, which passed in the run it resumes."""
-        if what not in self.resumed:
+        # 172 on another commit only a check that says what it covers can still hold
+        unchanged = check and what in self.passed_before and not covered(check, self.moved)
+        if what not in self.resumed and not unchanged:
             return False
         self.skipped.append(what)
         self.passed(what, "passed in the run resumed, skipped")
@@ -299,27 +306,43 @@ def progress_of(head, flags):
     return keep
 
 
+def moved_since(before, head):
+    """The code paths that differ between two commits; None where that is unknown or ready itself changed."""
+    if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{7,40}", before):
+        return None
+    status, output = run(["git", "diff", "--name-only", "--no-renames", "-z", before, head])
+    paths = [path for path in output.split("\0") if path]
+    if status != 0 or any(path.startswith("tools/ready/") for path in paths):
+        return None
+    return code_paths(paths)
+
+
 def resumable(head, flags):
-    """(the checks to skip, why none or what to mind): from the run before, with the same flags."""
+    """(what passed on this commit, what passed on another, the paths changed since, what to mind)."""
     try:
         with open(PROGRESS) as file:
             before = json.load(file)
     except (OSError, ValueError):
-        return [], "no run before to resume: every check runs"
+        return [], [], [], "no run before to resume: every check runs"
     if not isinstance(before, dict) or not isinstance(before.get("passed"), list):
-        return [], "no run before to resume: every check runs"
+        return [], [], [], "no run before to resume: every check runs"
     if before.get("flags") != flags:
-        return [], f"the run before had other flags ({' '.join(before.get('flags') or []) or 'none'}): every check runs"
-    if before.get("head") != head:
-        return before["passed"], f"the checks skipped passed on {str(before.get('head'))[:7]}, not on HEAD"
-    return before["passed"], ""
+        why = f"the run before had other flags ({' '.join(before.get('flags') or []) or 'none'}): every check runs"
+        return [], [], [], why
+    if before.get("head") == head:
+        return before["passed"], [], [], ""
+    was, moved = str(before.get("head"))[:7], moved_since(before.get("head"), head)
+    if moved is None:
+        return [], [], [], f"what changed since {was} is unknown, or is ready itself: every check runs"
+    why = f"the run before was on {was}: a check that covers one of the {len(moved)} paths changed since runs again"
+    return [], before["passed"], moved, why
 
 
 def run_checks(report, paths, checks):
     """Each check the paths reach, in order; one that `waits` starts only when nothing failed."""
     for check in checks:
         reached = covered(check, paths)
-        if not reached or report.done(check.name):
+        if not reached or report.done(check.name, check):
             continue
         if check.simulator and BASIC:
             report.spare(check.name)
