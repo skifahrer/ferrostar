@@ -30,12 +30,16 @@ others = importlib.import_module("others")
 runs = importlib.import_module("runs")
 versions = importlib.import_module("versions")
 belongs = importlib.import_module("belongs")
+repository = importlib.import_module("repository")
 
 # 4275 a whole run keeps its progress; the tests' runs keep theirs away from the real one
 SCRATCH = tempfile.TemporaryDirectory()
 core.PROGRESS = os.path.join(SCRATCH.name, "progress.json")
 # 4486 and the runs they claim stay out of the home folder's runs file
 runs.FILE = os.path.join(SCRATCH.name, "runs", "runs.json")
+# 189 and no run a test starts tidies the real repository
+SETTLE = repository.settle
+repository.settle = lambda _report: None
 
 BY = branch.AUTHOR
 GB = 1024**3
@@ -679,6 +683,7 @@ class SharedTests(unittest.TestCase):
             "others.py",
             "pipeline.py",
             "ready.py",
+            "repository.py",
             "runs.py",
             "states.py",
             "test/test_ready.py",
@@ -2073,6 +2078,322 @@ class VersionsTests(unittest.TestCase):
         for answer in ((1, "gone"), (0, "<html>"), (0, "[]")):
             with mock.patch.object(core, "run", lambda *_, answer=answer: answer):
                 self.assertIsNone(versions.named())
+
+
+class RepositoryTests(unittest.TestCase):
+    """189 ready keeps `master` the one default branch and deletes merged branches, against a real origin."""
+
+    FULL = "o/app"
+
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.origin, self.tree = os.path.join(scratch.name, "origin.git"), os.path.join(scratch.name, "tree")
+        self.default, self.pulls, self.asked, self.refused = "master", {}, [], ()
+        self.git(scratch.name, "init", "-q", "--bare", "-b", "master", self.origin)
+        self.git(scratch.name, "clone", "-q", self.origin, self.tree)
+        for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            self.git(self.tree, "config", key, value)
+        self.git(self.tree, "checkout", "-q", "-b", "master")
+        self.commit("start")
+        self.push("master")
+        self.git(self.tree, "remote", "set-head", "origin", "master")
+        for patch in (
+            mock.patch.object(core, "ROOT", self.tree),
+            mock.patch.object(states, "gh", self.gh),
+            mock.patch.object(repository.shutil, "which", lambda _name: "/bin/gh"),
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def git(self, cwd, *arguments):
+        done = subprocess.run(["git", *arguments], cwd=cwd, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit(self, name, text="x"):
+        path = os.path.join(self.tree, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as file:
+            file.write(text)
+        self.git(self.tree, "add", "-A")
+        self.git(self.tree, "commit", "-q", "-m", name)
+        return self.git(self.tree, "rev-parse", "HEAD")
+
+    def push(self, ref):
+        self.git(self.tree, "push", "-q", "origin", f"HEAD:refs/heads/{ref}")
+
+    def branches(self):
+        return set(self.git(self.origin, "for-each-ref", "--format=%(refname:short)", "refs/heads").split())
+
+    def pull(self, name, *, merge=True, base="master", repo=FULL, squash=False, state=None):
+        """Branch `name` with a commit and its pull request, merged into `base` or not."""
+        self.git(self.tree, "checkout", "-q", "-b", name, "origin/master")
+        tip = self.commit(name.replace("/", "-"))
+        self.push(name)
+        number = len(self.pulls) + 1
+        self.git(self.origin, "update-ref", f"refs/pull/{number}/head", tip)
+        self.git(self.tree, "checkout", "-q", "master")
+        if merge and base == "master" and not squash:
+            self.git(self.tree, "merge", "-q", "--no-ff", "-m", "merge", name)
+            self.push("master")
+        self.pulls[number] = {
+            "number": number,
+            "state": state or ("closed" if merge else "open"),
+            "merged_at": "2026-12-30" if merge else None,
+            "head": {"ref": name, "sha": tip, "repo": {"full_name": repo}},
+            "base": {"ref": base},
+        }
+        return number
+
+    def gh(self, *arguments):
+        method = arguments[1] if arguments[0] == "-X" else "GET"
+        path = arguments[2] if arguments[0] == "-X" else arguments[0]
+        fields = dict(value.split("=", 1) for value in arguments if "=" in value and not value.startswith("repos/"))
+        path = path[len("repos/{owner}/{repo}") :]
+        self.asked.append((method, path))
+        if (method, path) in self.refused:
+            return 1, "HTTP 403"
+        if path == "":
+            self.default = fields.get("default_branch", self.default)
+            return 0, json.dumps({"full_name": self.FULL, "default_branch": self.default})
+        if path == "/branches/main/rename":
+            self.git(self.origin, "branch", "-m", "main", fields["new_name"])
+            self.default = fields["new_name"]
+            return 0, "{}"
+        if path == "/merges":
+            self.git(self.tree, "fetch", "-q", "origin")
+            self.git(self.tree, "checkout", "-q", "-B", "merging", "origin/" + fields["base"])
+            self.git(self.tree, "merge", "-q", "-m", "merge", "origin/" + fields["head"])
+            self.push(fields["base"])
+            return 0, "{}"
+        if path.startswith("/compare/"):
+            base, head = path[len("/compare/") :].split("...")
+            return 0, json.dumps({"ahead_by": int(self.git(self.origin, "rev-list", "--count", f"{base}..{head}"))})
+        if path.startswith("/pulls?state=open"):
+            return 0, json.dumps([pull for pull in self.pulls.values() if pull["state"] == "open"])
+        if path.startswith("/pulls?state=closed"):
+            name = path.split("head=o:")[1]
+            found = [p for p in self.pulls.values() if p["state"] == "closed" and p["head"]["ref"] == name]
+            return 0, json.dumps(found)
+        pull = self.pulls[int(path.split("/")[-1])]
+        pull["base"]["ref"] = fields.get("base", pull["base"]["ref"])
+        return 0, json.dumps(pull)
+
+    def settled(self):
+        """The report of one run, its lines, and origin's branches after it."""
+        report, out = core.Report(), io.StringIO()
+        with mock.patch("sys.stdout", out):
+            SETTLE(report)
+        self.assertEqual(report.failed, [], "tidying never stops a pull request")
+        return report, out.getvalue(), self.branches()
+
+    def with_main(self, *, ahead=0):
+        """A `main` beside `master`, `ahead` commits past it."""
+        self.git(self.tree, "checkout", "-q", "-B", "main", "origin/master")
+        for index in range(ahead):
+            self.commit(f"late-{index}")
+        self.push("main")
+        self.git(self.tree, "checkout", "-q", "master")
+
+    def only_main(self):
+        self.git(self.tree, "push", "-q", "origin", "HEAD:refs/heads/main")
+        self.git(self.origin, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.git(self.tree, "push", "-q", "origin", ":refs/heads/master")
+        self.git(self.tree, "fetch", "-q", "--prune", "origin")
+        self.git(self.tree, "remote", "set-head", "origin", "main")
+        self.default = "main"
+
+    # 189 a merged branch goes, by a merge commit or a squash, and a second run finds nothing
+    def test_189_merged_branches_are_deleted(self):
+        self.pull("bug/one")
+        self.pull("bug/two", squash=True)
+        report, out, left = self.settled()
+        self.assertEqual(left, {"master"})
+        self.assertIn("2 deleted on origin", out)
+        report, out, left = self.settled()
+        self.assertEqual((left, report.warned), ({"master"}, []))
+        self.assertIn("none to delete on origin", out)
+
+    # 189 what is open, closed unmerged, never a pull request's, or another's to keep stays
+    def test_189_branches_with_a_use_stay(self):
+        self.pull("bug/open", merge=False)
+        self.pull("bug/dropped", merge=False, state="closed")
+        self.pull("upstream")
+        self.pull("pin/core")
+        self.pull("bug/of-a-fork", repo="fork/app", squash=True)
+        self.pull("bug/base")
+        self.pull("bug/stacked", merge=False, base="bug/base")
+        self.pull("bug/into-another", base="bug/base")
+        self.git(self.tree, "checkout", "-q", "-b", "bug/no-pull", "master")
+        self.commit("no-pull")
+        self.push("bug/no-pull")
+        before = self.branches()
+        self.assertEqual(self.settled()[2], before)
+
+    # 189 commits pushed after the merge would be lost with the branch
+    def test_189_a_branch_with_later_commits_stays_until_they_are_merged(self):
+        self.pull("bug/late")
+        self.git(self.tree, "checkout", "-q", "bug/late")
+        self.commit("later")
+        self.push("bug/late")
+        self.git(self.tree, "checkout", "-q", "master")
+        self.assertIn("bug/late", self.settled()[2])
+        self.git(self.tree, "merge", "-q", "--no-ff", "-m", "merge", "bug/late")
+        self.push("master")
+        self.assertNotIn("bug/late", self.settled()[2])
+
+    # 189 the branch a run stands on is not pulled away under it
+    def test_189_the_branch_checked_out_stays(self):
+        self.pull("bug/mine")
+        self.git(self.tree, "checkout", "-q", "bug/mine")
+        self.assertIn("bug/mine", self.settled()[2])
+
+    # 189 a branch pushed to between the judging and the deleting is left whole
+    def test_189_a_branch_that_moved_meanwhile_is_not_deleted(self):
+        self.pull("bug/raced")
+        tip = self.git(self.origin, "rev-parse", "bug/raced")
+        self.git(self.tree, "checkout", "-q", "bug/raced")
+        self.commit("raced")
+        self.push("bug/raced")
+        self.assertEqual(repository.delete({"bug/raced": tip}), [])
+        self.assertIn("bug/raced", self.branches())
+
+    # 189 a cloud session may not delete there: it warns, and looks at no second batch
+    def test_189_a_refusal_only_warns(self):
+        for name in ("bug/a", "bug/b", "bug/c"):
+            self.pull(name)
+        hook = os.path.join(self.origin, "hooks", "pre-receive")
+        os.makedirs(os.path.dirname(hook), exist_ok=True)
+        with open(hook, "w") as file:
+            file.write("#!/bin/sh\nexit 1\n")
+        os.chmod(hook, 0o700)
+        pushes, real = [], core.run
+
+        def counted(command, **more):
+            pushes.extend([command] if command[:2] == ["git", "push"] else [])
+            return real(command, **more)
+
+        with mock.patch.object(repository, "BATCH", 2), mock.patch.object(core, "run", counted):
+            report, out, left = self.settled()
+        self.assertEqual((len(left), len(pushes), report.warned), (4, 1, ["merged branches"] * 2))
+        self.assertIn("2 not deleted", out)
+        self.assertIn("1 more to look at", out)
+
+    def test_189_the_lookups_of_one_run_have_a_limit(self):
+        for name in ("bug/a", "bug/b", "bug/c"):
+            self.pull(name)
+        with mock.patch.object(repository, "LOOKED_UP", 2):
+            _, out, left = self.settled()
+            self.assertEqual(left, {"bug/c", "master"})
+            self.assertIn("1 more to look at", out)
+            self.assertEqual(self.settled()[2], {"master"})
+
+    # 189 configs kept an old `main` beside its default `master`
+    def test_189_a_main_that_master_holds_is_deleted(self):
+        self.with_main()
+        _, out, left = self.settled()
+        self.assertEqual(left, {"master"})
+        self.assertIn("`main` deleted", out)
+
+    def test_189_a_main_with_commits_of_its_own_or_an_open_pull_request_stays(self):
+        self.with_main(ahead=2)
+        _, out, left = self.settled()
+        self.assertEqual(left, {"main", "master"})
+        self.assertIn("2 commits `master` lacks", out)
+        self.with_main_force_back()
+        self.pull("bug/onto-main", merge=False, base="main")
+        _, out, left = self.settled()
+        self.assertIn("main", left)
+        self.assertIn("an open pull request uses it", out)
+
+    def with_main_force_back(self):
+        self.git(self.tree, "push", "-q", "-f", "origin", "master:refs/heads/main")
+
+    # 189 ferrostar's one branch was `main`: it is renamed, and this checkout follows
+    def test_189_a_default_main_is_renamed(self):
+        self.only_main()
+        self.assertEqual(branch.default_branch(), "main")
+        _, out, left = self.settled()
+        self.assertEqual((left, self.default), ({"master"}, "master"))
+        self.assertEqual(branch.default_branch(), "master")
+        self.assertIn("now `master`", out)
+
+    # 189 a workflow that starts on `main` alone would never start again
+    def test_189_a_rename_waits_for_the_workflows(self):
+        self.commit(".github/workflows/ci.yml", "on:\n  push:\n    branches: [ main ]\n")
+        self.commit(".github/workflows/pages.yml", "on:\n  push:\n    branches:\n      - main\n")
+        self.commit(".github/workflows/other.yml", "jobs:\n  the-main-one:\n    name: main\n")
+        self.only_main()
+        _, out, left = self.settled()
+        self.assertEqual(left, {"main"})
+        self.assertIn("ci.yml, .github/workflows/pages.yml name `master`", out)
+        self.commit(".github/workflows/ci.yml", "on:\n  push:\n    branches: [ main, master ]\n")
+        self.commit(".github/workflows/pages.yml", "on:\n  push:\n    branches:\n      - master\n")
+        self.push("main")
+        self.assertEqual(self.settled()[2], {"master"})
+
+    # 189 both exist and `main` is the default: merged into `master`, switched, retargeted, deleted
+    def test_189_a_default_main_beside_a_master_is_merged_into_it(self):
+        self.with_main(ahead=1)
+        self.commit("only-on-master")
+        self.push("master")
+        self.pull("bug/open", merge=False, base="main")
+        self.default = "main"
+        self.settled()
+        self.assertEqual((self.branches(), self.default), ({"master", "bug/open"}, "master"))
+        self.assertEqual(self.pulls[1]["base"]["ref"], "master")
+        files = self.git(self.origin, "ls-tree", "--name-only", "master").split()
+        self.assertLessEqual({"late-0", "only-on-master"}, set(files))
+
+    def test_189_each_refused_step_leaves_every_branch(self):
+        root = "PATCH", ""
+        for refused, both in ((("POST", "/branches/main/rename"), False), (("POST", "/merges"), True), (root, True)):
+            with self.subTest(refused):
+                self.setUp()
+                if both:
+                    self.with_main(ahead=1)
+                    self.default = "main"
+                else:
+                    self.only_main()
+                self.refused, before = (refused,), self.branches()
+                report, _, left = self.settled()
+                self.assertEqual((left, self.default, report.warned), (before, "main", ["repository"]))
+
+    # 189 without GitHub's answers nothing is judged, so nothing is deleted
+    def test_189_nothing_is_deleted_blind(self):
+        self.pull("bug/one")
+        self.with_main()
+        before = self.branches()
+        for refused in (("GET", ""), ("GET", "/pulls?state=open&per_page=100&page=1")):
+            with self.subTest(refused):
+                self.refused = (refused,)
+                report, _, left = self.settled()
+                self.assertEqual((left, report.warned), (before, ["repository"]))
+        self.refused = (("GET", "/pulls/1"), ("GET", "/compare/master...main"))
+        self.assertIn("main", self.settled()[2])
+
+    def test_189_a_workflow_or_a_machine_without_gh_tidies_nothing(self):
+        self.pull("bug/one")
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertIn("bug/one", self.settled()[2])
+        with mock.patch.object(repository.shutil, "which", lambda _name: None):
+            self.assertIn("bug/one", self.settled()[2])
+        self.assertEqual(self.asked, [])
+
+    # 189 only a whole run tidies: a part, a list or a given request asks GitHub nothing
+    def test_189_only_a_whole_run_tidies(self):
+        for arguments, times in (([], 1), (["--basic"], 1), (["--lint"], 0), (["--list"], 0), (["--request", "p"], 0)):
+            calls = []
+            with (
+                self.subTest(arguments),
+                mock.patch.object(repository, "settle", calls.append),
+                mock.patch.object(ready, "merges", lambda *_: False),
+                mock.patch.object(core, "load_custom", lambda: None),
+                mock.patch("sys.stdout", io.StringIO()),
+            ):
+                ready.main(arguments)
+                self.assertEqual(len(calls), times)
 
 
 if __name__ == "__main__":

@@ -69,7 +69,7 @@ separators. Directives, shebangs and licence headers are exempt.
 
 # Ferrostar
 
-Riki Maps' fork of Ferrostar, the app's turn-by-turn (FerrostarCore). The app takes `main` by the
+Riki Maps' fork of Ferrostar, the app's turn-by-turn (FerrostarCore). The app takes its default branch by the
 commit in its `Package.resolved`, so a change reaches it only when rikimaps updates the package:
 book there too.
 
