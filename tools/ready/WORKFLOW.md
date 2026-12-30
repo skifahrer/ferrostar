@@ -99,7 +99,15 @@ in `tools/ready/custom/` on what changed, part by part: lint, build, unit. Fix w
 fault in the branch's checks (the title's ticket, the description, an unpushed commit) stops the
 run before the parts, so it costs seconds, not the minutes of a lint or build.
 
-- First of all it fetches the default branch and stops on a merge conflict with it, naming the
+- Before anything else a whole run tidies the repository on GitHub (`repository.py`), and what it may
+  not do from this machine only warns, so a cloud session leaves it to a Mac's next run:
+  - `master` is the default branch. A default `main` is renamed to it, or merged into the `master`
+    there is, which then becomes the default; it waits while a workflow names `main` alone. A `main`
+    beside a default `master` is deleted once `master` holds all of it.
+  - A branch whose pull request was merged is deleted, if its tip is what was merged or lies in the
+    default branch. One with later commits stays, as does the head or base of an open pull request,
+    the branch checked out, `pin/` branches and maplibre-native's `upstream` ones.
+- Then it fetches the default branch and stops on a merge conflict with it, naming the
   files; it asks again before the lint, build and unit parts, in case it moved meanwhile, and
   before a long check that asks (`merges_first`, or `core.still_merges` in a repo's own part:
   rikimaps' Release build, after the clean build's minutes). Merge

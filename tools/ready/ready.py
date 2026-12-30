@@ -7,6 +7,8 @@ A merge conflict with the default branch, or under 15 GB free for a full run on 
 first, again before the parts and before a check that asks (`merges_first`, or
 `core.still_merges` in a repo's own part, as a Release build). Under 20 GB free such a run warns
 the user to free disk; `--basic` minds neither.
+Before that a whole run tidies the repository on GitHub (repository.py): `master` is its one
+default branch, and the branches of merged pull requests go. What it may not do there only warns.
 It checks the branch, its commits and the pull request's words, then the repo's own checks from
 custom/checks.py for what the branch changed, part by part: lint, build, unit. Docs alone run
 nothing, and a `workflow/` or `action/` branch only its pipeline's validation (pipeline.py). A check
@@ -51,6 +53,7 @@ import core
 import lint
 import others
 import pipeline
+import repository
 import runs
 import states
 import unit
@@ -192,6 +195,10 @@ def checked(args, run=None):
     report = start_report(args)
     if run:
         report.watch = run.watch
+    if args.whole and not args.list and not args.request:
+        # 189 before the default branch is read, as it may be renamed here
+        report.step("repository")
+        repository.settle(report)
     base = branch.default_branch()
     # 4061 a conflict stops the run before anything else, and again before the parts; 4282 so does a full disk
     core.MERGE_GUARD = lambda guarded: merges(guarded, base, "still ")
